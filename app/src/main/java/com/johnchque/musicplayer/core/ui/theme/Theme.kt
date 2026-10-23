@@ -1,4 +1,4 @@
-package com.johnchque.musicplayer.ui.theme
+package com.johnchque.musicplayer.core.ui.theme
 
 import android.app.Activity
 import android.os.Build

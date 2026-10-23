@@ -1,3 +1,9 @@
 <resources>
     <string name="app_name">Music Player</string>
+    <string name="library_title">Songs</string>
+    <string name="library_empty">No music found on this device.</string>
+    <string name="unknown_artist">Unknown artist</string>
+    <string name="permission_rationale">Music Player needs access to your audio files to list and play your music.</string>
+    <string name="permission_grant">Grant access</string>
+    <string name="permission_open_settings">Open settings</string>
 </resources>

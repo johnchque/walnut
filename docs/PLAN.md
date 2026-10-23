@@ -73,10 +73,10 @@ Versions used: Media3 1.11.1, Room 2.8.5, KSP 2.3.12, Compose BOM 2026.09.00, co
 No Java is on PATH. To build from a terminal, set `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
 
 ### M1 – Permission and MediaStore scan, shown straight from memory
-- [ ] Request `READ_MEDIA_AUDIO`, with a "grant access" screen if it's denied.
-- [ ] Query `MediaStore.Audio.Media` with `IS_MUSIC != 0` on a background thread and map rows to `Song`.
-- [ ] Show the songs in a `LazyColumn` with stable keys.
-- **Check:** a unit test for the row-to-`Song` mapper. On a device, the song count matches `adb shell content query --uri content://media/external/audio/media --projection _id`.
+- [x] Request `READ_MEDIA_AUDIO`, with a "grant access" screen if it's denied.
+- [x] Query `MediaStore.Audio.Media` with `IS_MUSIC != 0` on a background thread and map rows to `Song`.
+- [x] Show the songs in a `LazyColumn` with stable keys.
+- **Check:** a unit test for the row-to-`Song` mapper. On a device, the song count matches `adb shell content query --uri content://media/external/audio/media --projection _id`. ✅ 2026-10-23: `SongMapperTest` and `DurationFormatTest` pass. On an API 36 emulator with 3 test tracks, the app lists the same 3 rows as MediaStore. Allow, deny and grant-from-Settings all behave correctly.
 
 ### M2 – Room library cache
 - [ ] `SongEntity` uses the MediaStore ID as its primary key.
