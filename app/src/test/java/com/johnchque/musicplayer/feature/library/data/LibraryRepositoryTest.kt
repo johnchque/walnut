@@ -1,0 +1,105 @@
+package com.johnchque.musicplayer.feature.library.data
+
+import com.johnchque.musicplayer.feature.library.domain.Song
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class LibraryRepositoryTest {
+
+    private val scanner = FakeScanner()
+    private val dao = FakeSongDao()
+    private val syncState = FakeSyncState()
+    private val repository = LibraryRepository(scanner, dao, syncState)
+
+    @Test
+    fun `first sync scans and caches songs`() = runTest {
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+
+        repository.sync()
+
+        assertEquals(1, scanner.scanCount)
+        assertEquals(listOf(1L, 2L), repository.songs.first().map { it.id })
+        assertEquals("v1", syncState.lastFingerprint)
+    }
+
+    @Test
+    fun `unchanged fingerprint skips the scan`() = runTest {
+        scanner.songs = listOf(song(1, "One"))
+        repository.sync()
+
+        repository.sync()
+
+        assertEquals(1, scanner.scanCount)
+    }
+
+    @Test
+    fun `changed fingerprint rescans, updates, adds and removes songs`() = runTest {
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+        repository.sync()
+
+        scanner.fingerprint = "v2"
+        scanner.songs = listOf(song(1, "One (remastered)"), song(3, "Three"))
+        repository.sync()
+
+        assertEquals(2, scanner.scanCount)
+        assertEquals(
+            listOf(1L to "One (remastered)", 3L to "Three"),
+            repository.songs.first().map { it.id to it.title },
+        )
+        assertEquals("v2", syncState.lastFingerprint)
+    }
+
+    @Test
+    fun `failed scan does not record the fingerprint`() = runTest {
+        scanner.failure = IllegalStateException("boom")
+
+        runCatching { repository.sync() }
+
+        assertNull(syncState.lastFingerprint)
+    }
+
+    private fun song(id: Long, title: String) = Song(id, title, "Artist", "Album", 1, 1_000)
+
+    private class FakeScanner : LibraryScanner {
+        var fingerprint = "v1"
+        var songs = emptyList<Song>()
+        var failure: Throwable? = null
+        var scanCount = 0
+
+        override fun fingerprint() = fingerprint
+
+        override suspend fun scan(): List<Song> {
+            scanCount++
+            failure?.let { throw it }
+            return songs
+        }
+    }
+
+    /** In-memory DAO; [replaceAll] uses the real default implementation from [SongDao]. */
+    private class FakeSongDao : SongDao {
+        private val rows = MutableStateFlow<Map<Long, SongEntity>>(emptyMap())
+
+        override fun observeAll(): Flow<List<SongEntity>> =
+            rows.map { it.values.sortedBy { song -> song.id } }
+
+        override suspend fun getAllIds() = rows.value.keys.toList()
+
+        override suspend fun upsertAll(songs: List<SongEntity>) {
+            rows.value += songs.associateBy { it.id }
+        }
+
+        override suspend fun deleteByIds(ids: List<Long>) {
+            rows.value -= ids.toSet()
+        }
+    }
+
+    private class FakeSyncState : LibrarySyncState {
+        override var lastFingerprint: String? = null
+    }
+}

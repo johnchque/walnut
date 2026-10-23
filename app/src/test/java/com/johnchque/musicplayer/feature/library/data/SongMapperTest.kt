@@ -55,12 +55,4 @@ class SongMapperTest {
     fun `negative duration is clamped to zero`() {
         assertEquals(0L, row(durationMs = -1).durationMs)
     }
-
-    @Test
-    fun `library sort ignores case`() {
-        val sorted = listOf(row(title = "beta"), row(title = "Alpha"), row(title = "charlie"))
-            .sortedForLibrary()
-            .map { it.title }
-        assertEquals(listOf("Alpha", "beta", "charlie"), sorted)
-    }
 }

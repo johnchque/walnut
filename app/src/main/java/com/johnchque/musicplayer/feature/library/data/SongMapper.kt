@@ -26,8 +26,4 @@ internal fun songFromRow(
     durationMs = durationMs.coerceAtLeast(0),
 )
 
-/** Sorts by title, ignoring case, the way users expect a song list to read. */
-internal fun List<Song>.sortedForLibrary(): List<Song> =
-    sortedWith(compareBy(String.CASE_INSENSITIVE_ORDER) { it.title })
-
 private fun String?.cleanTag(): String? = this?.trim()?.takeUnless { it.isEmpty() || it == UNKNOWN_TAG }

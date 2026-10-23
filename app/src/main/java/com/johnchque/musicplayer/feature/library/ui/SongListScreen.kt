@@ -20,7 +20,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -28,6 +27,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.johnchque.musicplayer.R
@@ -41,8 +41,10 @@ fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewMo
     val permission = rememberAudioPermissionState()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
-    LaunchedEffect(permission.isGranted) {
-        if (permission.isGranted) viewModel.loadIfNeeded()
+    // Re-syncing on every resume picks up new files; it's a no-op when MediaStore hasn't changed.
+    LifecycleResumeEffect(permission.isGranted) {
+        if (permission.isGranted) viewModel.sync()
+        onPauseOrDispose {}
     }
 
     Scaffold(

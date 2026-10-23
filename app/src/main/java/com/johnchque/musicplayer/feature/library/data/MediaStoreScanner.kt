@@ -1,17 +1,27 @@
 package com.johnchque.musicplayer.feature.library.data
 
-import android.content.ContentResolver
+import android.content.Context
 import android.provider.MediaStore
 import com.johnchque.musicplayer.feature.library.domain.Song
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Reads every music track from MediaStore. Requires READ_MEDIA_AUDIO. */
-class MediaStoreScanner(private val contentResolver: ContentResolver) {
+class MediaStoreScanner(private val context: Context) : LibraryScanner {
 
-    suspend fun scan(): List<Song> = withContext(Dispatchers.IO) {
+    /**
+     * MediaStore's version (per app since Android 16, so only compared for equality) plus the
+     * generation of each external volume. Any media change on any volume moves the generation.
+     */
+    override fun fingerprint(): String {
+        val generations = MediaStore.getExternalVolumeNames(context).sorted()
+            .joinToString(",") { volume -> "$volume:${MediaStore.getGeneration(context, volume)}" }
+        return "${MediaStore.getVersion(context)}|$generations"
+    }
+
+    override suspend fun scan(): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
-        contentResolver.query(
+        context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             PROJECTION,
             "${MediaStore.Audio.Media.IS_MUSIC} != 0",
@@ -37,7 +47,7 @@ class MediaStoreScanner(private val contentResolver: ContentResolver) {
                 )
             }
         }
-        songs.sortedForLibrary()
+        songs
     }
 
     private companion object {

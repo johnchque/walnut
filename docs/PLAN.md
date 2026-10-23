@@ -46,7 +46,8 @@ com.johnchque.musicplayer
 │   └── ui/theme/                // existing theme moves here
 └── feature/
     ├── library/
-    │   ├── data/   MediaStoreScanner, SongEntity, SongDao, LibraryRepository
+    │   ├── data/   LibraryScanner, MediaStoreScanner, SongMapper, SongEntity, SongDao,
+    │   │           PrefsLibrarySyncState, LibraryRepository
     │   ├── domain/ Song
     │   └── ui/     LibraryViewModel, SongListScreen
     └── playback/
@@ -79,10 +80,12 @@ No Java is on PATH. To build from a terminal, set `JAVA_HOME="/Applications/Andr
 - **Check:** a unit test for the row-to-`Song` mapper. On a device, the song count matches `adb shell content query --uri content://media/external/audio/media --projection _id`. ✅ 2026-10-23: `SongMapperTest` and `DurationFormatTest` pass. On an API 36 emulator with 3 test tracks, the app lists the same 3 rows as MediaStore. Allow, deny and grant-from-Settings all behave correctly.
 
 ### M2 – Room library cache
-- [ ] `SongEntity` uses the MediaStore ID as its primary key.
-- [ ] Syncing runs in one transaction: insert or update what's present, delete what's missing. Skip it when `MediaStore.getVersion()` and `getGeneration()` haven't changed.
-- [ ] The UI reads from a Room `Flow`, so the list appears instantly on later launches.
-- **Check:** an instrumented DAO test on an in-memory database, and a unit test of the sync logic with a fake scanner.
+- [x] `SongEntity` uses the MediaStore ID as its primary key.
+- [x] Syncing runs in one transaction: insert or update what's present, delete what's missing. Skip it when `MediaStore.getVersion()` and `getGeneration()` haven't changed.
+- [x] The UI reads from a Room `Flow`, so the list appears instantly on later launches.
+- **Check:** an instrumented DAO test on an in-memory database, and a unit test of the sync logic with a fake scanner. ✅ 2026-10-23: `SongDaoTest` (3 tests, including deleting 2,500 rows in chunks) and `LibraryRepositoryTest` (4 tests) pass. On the emulator, a cold relaunch shows the cached list, and adding or deleting a file shows up after the app resumes.
+
+How it works: the fingerprint is `getVersion()` plus `getGeneration()` for each external volume, saved in SharedPreferences after each successful sync. The app syncs on every resume; when the fingerprint is unchanged, it skips the scan. Deletions run in chunks of 900 IDs to stay under SQLite's limit on bound variables.
 
 ### M3 – Background playback and notification
 - [ ] `PlaybackService` holds the `ExoPlayer` and `MediaSession`, with audio focus handling on (`setAudioAttributes(..., true)`) and `setHandleAudioBecomingNoisy(true)` (pause when headphones are unplugged).
