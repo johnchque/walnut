@@ -10,6 +10,7 @@ import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.johnchque.musicplayer.feature.library.domain.Song
 import com.johnchque.musicplayer.feature.playback.service.PlaybackService
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -19,6 +20,10 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.guava.await
 import kotlinx.coroutines.isActive
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import kotlin.coroutines.resume
 
 /**
  * What the UI needs to know about playback. [songId] is null when nothing is loaded.
@@ -40,16 +45,32 @@ data class NowPlaying(
  * The UI's handle on [PlaybackService]. Connect while the UI is visible and release when it
  * isn't, so the service can stop once playback ends. Use from the main thread only.
  */
-class PlayerConnection(private val context: Context) {
+class PlayerConnection(
+    private val context: Context,
+    private val switchTimer: SwitchTimer,
+) {
 
     private var controllerFuture: ListenableFuture<MediaController>? = null
     private var controller: MediaController? = null
+
+    /** The song IDs this app last sent as the queue, to skip resending an unchanged queue. */
+    private var lastQueueIds: List<Long> = emptyList()
+
+    /** Bumped on every [play], so a superseded call stops before touching the queue. */
+    private var playGeneration = 0
 
     private val _nowPlaying = MutableStateFlow(NowPlaying())
     val nowPlaying: StateFlow<NowPlaying> = _nowPlaying.asStateFlow()
 
     private val listener = object : Player.Listener {
-        override fun onEvents(player: Player, events: Player.Events) = publish(player)
+        override fun onEvents(player: Player, events: Player.Events) {
+            publish(player)
+            switchTimer.onPlayerUpdate(
+                mediaId = player.currentMediaItem?.mediaId,
+                isPlaying = player.isPlaying,
+                changed = events.containsAny(Player.EVENT_MEDIA_ITEM_TRANSITION, Player.EVENT_POSITION_DISCONTINUITY),
+            )
+        }
     }
 
     fun connect() {
@@ -84,13 +105,43 @@ class PlayerConnection(private val context: Context) {
         }
     }
 
-    /** Replaces the queue with [songs] and starts playing at [index]. */
+    /**
+     * Plays [songs] as the queue, starting at [index]. If the player already holds this exact
+     * queue, it just jumps to [index]; resending thousands of items would cost hundreds of ms.
+     */
     suspend fun play(songs: List<Song>, index: Int) {
+        switchTimer.start(SwitchTimer.Kind.Tap, songs[index].id.toString(), songs.size)
         connect()
         val controller = checkNotNull(controllerFuture).await()
-        controller.setMediaItems(songs.map { it.toMediaItem() }, index, 0L)
+        val ids = songs.map { it.id }
+        val reuse = isSameQueue(
+            lastSetIds = lastQueueIds,
+            requestedIds = ids,
+            index = index,
+            playerItemCount = controller.mediaItemCount,
+            playerIdAtIndex = { controller.getMediaItemAt(index).mediaId.toLongOrNull() },
+        )
+        if (reuse) {
+            controller.seekTo(index, 0L)
+            controller.prepare()
+            controller.play()
+            return
+        }
+        // New queue: start the tapped song on its own, and only once it's playing add the songs
+        // around it. The controller and session share this process's main thread, so building
+        // and sending thousands of items before then would delay the start by hundreds of ms.
+        val generation = ++playGeneration
+        lastQueueIds = emptyList()
+        controller.setMediaItem(songs[index].toMediaItem())
         controller.prepare()
         controller.play()
+        val before = withContext(Dispatchers.Default) { songs.subList(0, index).map { it.toMediaItem() } }
+        val after = withContext(Dispatchers.Default) { songs.subList(index + 1, songs.size).map { it.toMediaItem() } }
+        controller.awaitPlaying(timeoutMs = AWAIT_PLAYING_TIMEOUT_MS)
+        if (generation != playGeneration || this.controller !== controller) return
+        if (before.isNotEmpty()) controller.addMediaItems(0, before)
+        if (after.isNotEmpty()) controller.addMediaItems(after)
+        lastQueueIds = ids
     }
 
     fun togglePlayPause() {
@@ -105,12 +156,16 @@ class PlayerConnection(private val context: Context) {
     }
 
     fun skipToNext() {
-        controller?.seekToNext()
+        val player = controller ?: return
+        switchTimer.start(SwitchTimer.Kind.Next, targetMediaId = null, queueSize = player.mediaItemCount)
+        player.seekToNext()
     }
 
     /** Restarts the current song, or goes to the previous one near its start (standard player behavior). */
     fun skipToPrevious() {
-        controller?.seekToPrevious()
+        val player = controller ?: return
+        switchTimer.start(SwitchTimer.Kind.Previous, targetMediaId = null, queueSize = player.mediaItemCount)
+        player.seekToPrevious()
     }
 
     fun seekTo(positionMs: Long) {
@@ -143,10 +198,30 @@ class PlayerConnection(private val context: Context) {
         )
     }
 
+    /** Suspends until this player is playing, or [timeoutMs] passes (e.g. the file failed to load). */
+    private suspend fun Player.awaitPlaying(timeoutMs: Long) {
+        if (isPlaying) return
+        withTimeoutOrNull(timeoutMs) {
+            suspendCancellableCoroutine { continuation ->
+                val listener = object : Player.Listener {
+                    override fun onIsPlayingChanged(isPlaying: Boolean) {
+                        if (!isPlaying) return
+                        removeListener(this)
+                        continuation.resume(Unit)
+                    }
+                }
+                addListener(listener)
+                // Cancellation comes from the timeout on this (main) dispatcher, so this runs on the app thread.
+                continuation.invokeOnCancellation { removeListener(listener) }
+            }
+        }
+    }
+
     private fun Player.isPlayingOrAboutTo() =
         playWhenReady && playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED
 
     private companion object {
         const val POSITION_POLL_INTERVAL_MS = 200L
+        const val AWAIT_PLAYING_TIMEOUT_MS = 2_000L
     }
 }

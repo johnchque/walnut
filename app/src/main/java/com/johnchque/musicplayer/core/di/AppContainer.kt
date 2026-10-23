@@ -7,6 +7,7 @@ import com.johnchque.musicplayer.feature.library.data.LibraryRepository
 import com.johnchque.musicplayer.feature.library.data.MediaStoreScanner
 import com.johnchque.musicplayer.feature.library.data.PrefsLibrarySyncState
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
+import com.johnchque.musicplayer.feature.playback.data.switchTimerFor
 
 /** Hand-written dependency container; one instance lives in [com.johnchque.musicplayer.MusicPlayerApp]. */
 class AppContainer(context: Context) {
@@ -18,5 +19,5 @@ class AppContainer(context: Context) {
         syncState = PrefsLibrarySyncState(context),
     )
 
-    val playerConnection = PlayerConnection(context)
+    val playerConnection = PlayerConnection(context, switchTimerFor(context))
 }

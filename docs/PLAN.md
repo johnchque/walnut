@@ -29,7 +29,7 @@ The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android
 
 ## How track switching stays fast
 
-> v1 status (2026-10-23): only the first and third points are built (one player for the whole session, and light `MediaItem`s). Preloading, the `seekTo` shortcut and the timing log were deferred to M5.
+> Status (2026-10-24): one player, light `MediaItem`s and the `seekTo` shortcut are built, and a new queue starts its first song before the rest is added (M5). Preloading isn't used because its APIs are `@UnstableApi`.
 
 - **One player for the whole session.** A single `ExoPlayer` lives inside `PlaybackService`. We never create, release or re-prepare a player per track.
 - **The song list is the queue.** Tapping a song when the queue already matches the list just calls `seekTo(index, 0)`, a jump inside an already-prepared playlist. We only call `setMediaItems(list, index, 0)` when the list itself changes, which costs more because the whole list crosses process boundaries.
@@ -125,13 +125,33 @@ Implementation notes:
 Proposed 2026-10-23. Switching speed comes first because it's the app's most important quality: a baseline measured now protects every later milestone from slowing it down. Each milestone still ends with a check you can run. Use stable APIs only; check for `@UnstableApi` before adopting anything new.
 
 ### M5 – Switching speed: measure, then optimize
-- [ ] Log the time from a tap (or next/previous) to `isPlaying = true`, in debug builds only.
-- [ ] Add a script that generates a large test library (for example 5,000 short MP3s) and pushes it to a device.
-- [ ] Record a baseline on a real device for: tapping a song, next/previous, and tapping a song in a 5,000-song queue.
-- [ ] Optimize only what the baseline shows is slow:
-    - Tapping a song in an unchanged queue uses `seekTo(index, 0)` instead of `setMediaItems`.
-    - Preloading with `setPreloadConfiguration`, if it's a stable API.
-- **Check:** baseline and post-optimization numbers recorded in this file, and a time budget set from them. A unit test confirms that an unchanged queue doesn't call `setMediaItems`.
+Done 2026-10-24 on the API 36 emulator (debug build). Real-device numbers are still to be recorded with the same scripts.
+
+- [x] Log the time from a tap (or next/previous) to `isPlaying = true`, in debug builds only. `SwitchTimer` logs under the `SwitchTiming` tag and adds `Switch:<kind>` async slices for Perfetto.
+- [x] Add a script that generates a large test library: `scripts/test-library.sh push [count]` / `remove`.
+- [x] Measure tapping a song, next and previous, with a 5,000-song queue: `scripts/measure-switching.sh [rounds]`.
+- [x] Optimize only what the baseline shows is slow:
+    - Tapping a song in an unchanged queue uses `seekTo(index, 0)` instead of `setMediaItems` (`isSameQueue`).
+    - A new queue starts the tapped song alone and adds the other songs only once it's playing, with the `MediaItem`s built off the main thread.
+    - Preloading was **not** done: `ExoPlayer.setPreloadConfiguration` and `PreloadConfiguration` are `@UnstableApi`, and so is `setLoadControl`.
+- **Check:** ✅ numbers and budget below. `QueueMatchTest` (6) covers when the queue is reused instead of resent, and `SwitchTimerTest` (7) covers the timer. On the emulator, the queue is complete and in order after a new-queue tap (5,003 items; next and previous go to the neighbors). Two quick taps on a new queue end on the second song with the full queue.
+
+Results (ms, average of the runs; the first tap after launch builds a new queue):
+
+| Action | Baseline, 5,003 songs | After, 5,003 songs | After, 13 songs |
+|---|---|---|---|
+| First tap (new queue) | 1,179 | 214 | 226 |
+| Tap, unchanged queue | 455 (313–526) | 104 (62–178) | 81 (62–111) |
+| Next | 67 | 69 | 74 |
+| Previous | 89 | 51 | 49 |
+
+Why the old taps were slow: every tap rebuilt and sent the whole queue. The `MediaController` and `MediaSession` share the app's main thread, so even a reordered "play first" still waited behind building and sending the 5,003 items. Switch times no longer depend on queue size.
+
+**Budget** (emulator, debug build; check again on the release build in M10): first tap ≤ 300 ms, tap ≤ 150 ms average, next/previous ≤ 100 ms average. Rerun `scripts/measure-switching.sh` after any change to playback or queue code.
+
+Options to go further (not done):
+- Preloading the next item would cut next/previous further, but needs an opt-in to `@UnstableApi` (your call).
+- A Perfetto trace of the `Switch:*` slices would show how the remaining ~70–100 ms splits between the session round trip, `prepare` and audio output start.
 
 ### M6 – Now Playing screen
 Done 2026-10-24, before M5 (the order was changed on request).
