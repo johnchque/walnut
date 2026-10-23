@@ -1,7 +1,7 @@
-package com.johnchque.musicplayer.feature.library.ui
+package com.johnchque.musicplayer.core.ui
 
 /** Formats a track length as m:ss, or h:mm:ss for tracks an hour or longer. */
-internal fun formatDuration(durationMs: Long): String {
+fun formatDuration(durationMs: Long): String {
     val totalSeconds = durationMs.coerceAtLeast(0) / 1000
     val hours = totalSeconds / 3600
     val minutes = totalSeconds % 3600 / 60

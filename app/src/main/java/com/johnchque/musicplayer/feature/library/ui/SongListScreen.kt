@@ -13,14 +13,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -35,12 +33,14 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.core.permissions.AudioPermissionState
+import com.johnchque.musicplayer.core.ui.ScreenHeader
+import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.core.permissions.rememberAudioPermissionState
 import com.johnchque.musicplayer.feature.library.domain.Song
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun LibraryRoute(
+    modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
@@ -54,8 +54,8 @@ fun LibraryRoute(
     }
 
     Scaffold(
-        modifier = Modifier.fillMaxSize(),
-        topBar = { TopAppBar(title = { Text(stringResource(R.string.library_title)) }) },
+        modifier = modifier.fillMaxSize(),
+        topBar = { ScreenHeader(stringResource(R.string.library_title)) },
         bottomBar = bottomBar,
     ) { innerPadding ->
         when {

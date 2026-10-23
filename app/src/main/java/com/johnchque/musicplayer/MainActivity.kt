@@ -5,8 +5,6 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import com.johnchque.musicplayer.core.ui.theme.MusicPlayerTheme
-import com.johnchque.musicplayer.feature.library.ui.LibraryRoute
-import com.johnchque.musicplayer.feature.playback.ui.MiniPlayerRoute
 
 class MainActivity : ComponentActivity() {
 
@@ -17,7 +15,7 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
         setContent {
             MusicPlayerTheme {
-                LibraryRoute(bottomBar = { MiniPlayerRoute() })
+                AppRoot()
             }
         }
     }

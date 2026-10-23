@@ -1,0 +1,242 @@
+package com.johnchque.musicplayer.feature.playback.ui
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawingPadding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilledIconButton
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconToggleButton
+import androidx.compose.material3.LocalContentColor
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.johnchque.musicplayer.R
+import com.johnchque.musicplayer.core.ui.formatDuration
+import com.johnchque.musicplayer.feature.playback.data.NowPlaying
+import com.johnchque.musicplayer.feature.playback.data.RepeatMode
+
+/** Collects the polled position only while this screen is composed and the app is visible. */
+@Composable
+fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
+    val nowPlaying by viewModel.nowPlaying.collectAsStateWithLifecycle()
+    val positionMs by viewModel.position.collectAsStateWithLifecycle(initialValue = 0L)
+    NowPlayingScreen(
+        nowPlaying = nowPlaying,
+        positionMs = positionMs,
+        onCollapse = onCollapse,
+        onPlayPause = viewModel::onPlayPause,
+        onNext = viewModel::onNext,
+        onPrevious = viewModel::onPrevious,
+        onSeek = viewModel::onSeek,
+        onToggleShuffle = viewModel::onToggleShuffle,
+        onCycleRepeat = viewModel::onCycleRepeat,
+    )
+}
+
+@Composable
+fun NowPlayingScreen(
+    nowPlaying: NowPlaying,
+    positionMs: Long,
+    onCollapse: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .safeDrawingPadding()
+            .padding(horizontal = 24.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+    ) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = onCollapse) {
+                Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.player_close))
+            }
+            Text(
+                stringResource(R.string.now_playing_title),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(start = 8.dp),
+            )
+        }
+
+        Spacer(Modifier.weight(1f))
+        ArtworkPlaceholder(Modifier.widthIn(max = 360.dp).fillMaxWidth())
+        Spacer(Modifier.weight(1f))
+
+        SongInfo(nowPlaying)
+        Spacer(Modifier.height(16.dp))
+        SeekBar(positionMs = positionMs, durationMs = nowPlaying.durationMs, onSeek = onSeek)
+        Spacer(Modifier.height(8.dp))
+        Controls(
+            nowPlaying = nowPlaying,
+            onPlayPause = onPlayPause,
+            onNext = onNext,
+            onPrevious = onPrevious,
+            onToggleShuffle = onToggleShuffle,
+            onCycleRepeat = onCycleRepeat,
+        )
+        Spacer(Modifier.height(24.dp))
+    }
+}
+
+/** Stands in for album art until artwork loading lands (M9). */
+@Composable
+private fun ArtworkPlaceholder(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .aspectRatio(1f)
+            .clip(RoundedCornerShape(16.dp))
+            .background(MaterialTheme.colorScheme.surfaceVariant),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_music_note),
+            contentDescription = null,
+            modifier = Modifier.size(96.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+    }
+}
+
+@Composable
+private fun SongInfo(nowPlaying: NowPlaying) {
+    Column(Modifier.fillMaxWidth()) {
+        Text(
+            nowPlaying.title.orEmpty(),
+            style = MaterialTheme.typography.headlineSmall,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        Text(
+            nowPlaying.artist ?: stringResource(R.string.unknown_artist),
+            style = MaterialTheme.typography.titleMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
+        nowPlaying.album?.let { album ->
+            Text(
+                album,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+/** While dragging, shows the dragged position and seeks only on release. */
+@Composable
+private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
+    var dragPositionMs by remember { mutableStateOf<Float?>(null) }
+    val shownPositionMs = dragPositionMs?.toLong() ?: positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+    Column(Modifier.fillMaxWidth()) {
+        Slider(
+            value = shownPositionMs.toFloat(),
+            onValueChange = { dragPositionMs = it },
+            onValueChangeFinished = {
+                dragPositionMs?.let { onSeek(it.toLong()) }
+                dragPositionMs = null
+            },
+            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
+            enabled = durationMs > 0,
+            modifier = Modifier.semantics { stateDescription = formatDuration(shownPositionMs) },
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+            Text(formatDuration(shownPositionMs), style = MaterialTheme.typography.labelMedium)
+            Text(
+                "-${formatDuration(durationMs - shownPositionMs)}",
+                style = MaterialTheme.typography.labelMedium,
+            )
+        }
+    }
+}
+
+@Composable
+private fun Controls(
+    nowPlaying: NowPlaying,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+) {
+    Row(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        IconToggleButton(checked = nowPlaying.shuffleEnabled, onCheckedChange = { onToggleShuffle() }) {
+            Icon(
+                painterResource(R.drawable.ic_shuffle),
+                stringResource(R.string.player_shuffle),
+                tint = activeTint(nowPlaying.shuffleEnabled),
+            )
+        }
+        IconButton(onClick = onPrevious) {
+            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.player_previous))
+        }
+        FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+            if (nowPlaying.isPlaying) {
+                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.player_pause), Modifier.size(36.dp))
+            } else {
+                Icon(painterResource(R.drawable.ic_play), stringResource(R.string.player_play), Modifier.size(36.dp))
+            }
+        }
+        IconButton(onClick = onNext, enabled = nowPlaying.hasNext) {
+            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.player_next))
+        }
+        val repeatState = stringResource(
+            when (nowPlaying.repeatMode) {
+                RepeatMode.Off -> R.string.player_repeat_off
+                RepeatMode.All -> R.string.player_repeat_all
+                RepeatMode.One -> R.string.player_repeat_one
+            },
+        )
+        IconButton(onClick = onCycleRepeat, modifier = Modifier.semantics { stateDescription = repeatState }) {
+            Icon(
+                painterResource(if (nowPlaying.repeatMode == RepeatMode.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
+                stringResource(R.string.player_repeat),
+                tint = activeTint(nowPlaying.repeatMode != RepeatMode.Off),
+            )
+        }
+    }
+}
+
+@Composable
+private fun activeTint(active: Boolean) =
+    if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.6f)

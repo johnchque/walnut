@@ -29,7 +29,7 @@ The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android
 
 ## How track switching stays fast
 
-> v1 status (2026-10-23): only the first and third points are built (one player for the whole session, and light `MediaItem`s). Preloading, the `seekTo` shortcut and the timing log were deferred; see **Later: switching speed**.
+> v1 status (2026-10-23): only the first and third points are built (one player for the whole session, and light `MediaItem`s). Preloading, the `seekTo` shortcut and the timing log were deferred to M5.
 
 - **One player for the whole session.** A single `ExoPlayer` lives inside `PlaybackService`. We never create, release or re-prepare a player per track.
 - **The song list is the queue.** Tapping a song when the queue already matches the list just calls `seekTo(index, 0)`, a jump inside an already-prepared playlist. We only call `setMediaItems(list, index, 0)` when the list itself changes, which costs more because the whole list crosses process boundaries.
@@ -108,7 +108,7 @@ Implementation notes:
 - `PlayerConnection` connects in `MainActivity.onStart` and releases in `onStop`.
 
 ### M4 – Mini-player
-Scope changed on 2026-10-23: v1 uses Media3's default playback settings, with no latency tuning. The tuning items moved to **Later: switching speed** below.
+Scope changed on 2026-10-23: v1 uses Media3's default playback settings, with no latency tuning. The tuning items moved to M5.
 
 - [x] Add a mini-player with play/pause, next and previous.
 - **Check:** ✅ 2026-10-23:
@@ -120,18 +120,76 @@ Implementation notes:
 - The play/pause icon follows `playWhenReady` (excluding the idle and ended states), not `isPlaying`, so it doesn't flicker while buffering.
 - The icons are four small vector drawables, so the large material-icons-extended library isn't needed.
 
-### Later: switching speed
-Not in v1; revisit when switching speed needs work.
-- Preloading upcoming items (`ExoPlayer.Builder.setPreloadConfiguration`). Check whether it's `@UnstableApi` first, since the project uses stable APIs only.
-- Tapping a song in an unchanged queue calls `seekTo(index, 0)` instead of `setMediaItems`.
-- Log the time from tap to playing, then set a time budget from the measured baseline.
+## Roadmap: M5–M10
 
-### Not in v1
-Album, artist and folder screens; artwork loading; playback resumption (`MediaButtonReceiver`); search; equalizer; tag editing; `DefaultPreloadManager`.
+Proposed 2026-10-23. Switching speed comes first because it's the app's most important quality: a baseline measured now protects every later milestone from slowing it down. Each milestone still ends with a check you can run. Use stable APIs only; check for `@UnstableApi` before adopting anything new.
+
+### M5 – Switching speed: measure, then optimize
+- [ ] Log the time from a tap (or next/previous) to `isPlaying = true`, in debug builds only.
+- [ ] Add a script that generates a large test library (for example 5,000 short MP3s) and pushes it to a device.
+- [ ] Record a baseline on a real device for: tapping a song, next/previous, and tapping a song in a 5,000-song queue.
+- [ ] Optimize only what the baseline shows is slow:
+    - Tapping a song in an unchanged queue uses `seekTo(index, 0)` instead of `setMediaItems`.
+    - Preloading with `setPreloadConfiguration`, if it's a stable API.
+- **Check:** baseline and post-optimization numbers recorded in this file, and a time budget set from them. A unit test confirms that an unchanged queue doesn't call `setMediaItems`.
+
+### M6 – Now Playing screen
+Done 2026-10-24, before M5 (the order was changed on request).
+
+- [x] Tapping the mini-player opens a full-screen player: title, artist, album, seek bar, elapsed and remaining time.
+- [x] Shuffle and repeat (off / all / one) using the stable `Player` methods.
+- [x] Close with back or a swipe down. This uses `PredictiveBackHandler`, which also covers the back button and back gestures without previews.
+- **Check:** ✅ 2026-10-24:
+    - Tests pass:
+        - `NowPlayingScreenTest` (5): details, times, every control, and the shuffle and repeat states for accessibility.
+        - `PlayerSheetTest` (4): starts collapsed, tap opens, swipe down closes, swipe up opens, back closes.
+        - `MiniPlayerTest` (4), now including "tap opens".
+        - `RepeatModeTest` (3 unit tests).
+    - On the emulator: tap and drag-up open the panel, and drag-down, the back key and the edge back gesture close it. A held back gesture shows the shrink preview, and cancelling restores the panel. Tapping mid-way on the seek bar seeks to 47.5 s of a 95 s song. Shuffle and repeat-one show as active.
+
+How it's built (`feature/playback/ui/PlayerSheet.kt`, `AppRoot.kt`):
+- **The panel:** one full-height panel moved with `AnchoredDraggableState` between two positions, collapsed (only the mini-player strip shows) and expanded. These APIs are stable in Compose Foundation 1.12. Material 3's `BottomSheetScaffold` and `SheetState` are `@ExperimentalMaterial3Api`, so they weren't used.
+- **The fade:** the mini-player fades out over the first quarter of the drag, then the full player fades in. The drag position is read only during layout and drawing (`offset {}` and `graphicsLayer {}`), so dragging doesn't recompose. Two `derivedStateOf` flags decide which layer exists. They're keyed on the collapsed offset, which changes when the window insets arrive; an unkeyed version kept a stale offset and left the full player composed while collapsed, and a test caught it.
+- **Less work while collapsed:** the full player, including its 200 ms position polling, only exists while the panel is at least partly open, and polling stops in the background (`collectAsStateWithLifecycle`).
+- **Back gesture:** `PredictiveBackHandler` scales the panel down to 90% with rounded corners while the gesture is held, then animates it closed.
+- **Accessibility:** the song list behind is hidden from accessibility services while the panel is open (`clearAndSetSemantics`). There's a "Close Now Playing" button, and the mini-player has a "tap to open" label. Shuffle is a toggle that reports on/off, and repeat reports its mode.
+- **Saved state:** whether the panel is open survives rotation and process death (`rememberSaveable` with `AnchoredDraggableState.Saver()`).
+- **Shared code:** `formatDuration` moved to `core/ui` so the song list and Now Playing both use it.
+- **Media3 behavior:** with repeat set to "one", Next is disabled on the last song of the play order, including the shuffled order. That's Media3's documented behavior for `hasNextMediaItem()`.
+
+### M7 – Remember the queue, resume playback
+- [ ] Save the queue (song IDs), the current index and the position in Room, on pause, on track change and periodically while playing.
+- [ ] Restore them when the service starts, so the mini-player shows the last song after a restart.
+- [ ] Playback resumption: declare `MediaButtonReceiver` and implement `onPlaybackResumption`, so Bluetooth headphones and the system media controls can resume after the app was killed.
+- [ ] Remove songs from the restored queue if they no longer exist.
+- **Check:** after `adb shell am kill`, relaunching shows the same song and position. After a kill, `cmd media_session dispatch play` resumes playback. A DAO test covers saving and restoring the queue.
+
+### M8 – Browse by album, artist and folder
+- [ ] Add album artist, track number, year and folder (`RELATIVE_PATH`) to the cache. This is the first schema change, so add a Room migration (v1 → v2) with a migration test.
+- [ ] Tabs for Songs, Albums, Artists and Folders, like BlackPlayer.
+- [ ] Album pages play in track order. Artist and folder pages play their songs as the queue.
+- **Check:** DAO tests for the grouping queries, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
+
+### M9 – Artwork and search
+- [ ] Album art in the lists, the mini-player and Now Playing, loaded at thumbnail size with caching (for example Coil 3, if its APIs are stable).
+- [ ] Artwork in the notification and on the lock screen, through `MediaMetadata.artworkUri`.
+- [ ] Search across songs, albums and artists from the cached library.
+- **Check:** artwork shows in the app and in the notification. Scrolling a 5,000-song list with artwork has no dropped frames in a JankStats or profiler capture. A DAO test covers search.
+
+### M10 – Release build and performance
+- [ ] Turn on R8 for release builds. It's off now (`optimization.enable = false`).
+- [ ] Measure cold-start time and the M5 switching times on the release build, against the M5 budget.
+- [ ] Baseline Profile for startup and list scrolling. This normally needs a separate `:baselineprofile` module, which conflicts with the single-module rule, so decide before starting.
+- [ ] Real-device checklist: lock screen controls, headphone unplug, Bluetooth controls, a library of 10,000+ songs, and process death during playback.
+- **Check:** release APK builds and installs, the numbers are recorded here and meet the budgets, and every item on the device checklist passes.
+
+### Not planned yet
+Playlists, equalizer, tag editing, sleep timer, lyrics, Android Auto, `DefaultPreloadManager`.
 
 ## Decisions
 1. Keep `targetSdk 37`: **yes** (decided 2026-10-23).
 2. Hand-written dependency container instead of Hilt for v1: **yes** (decided 2026-10-23).
+3. Stable APIs only, with no `@OptIn` for experimental or unstable markers (decided 2026-10-24). The library's Material 3 `TopAppBar` (`@ExperimentalMaterial3Api`) was replaced by `core/ui/ScreenHeader`; the project has no opt-ins left.
 
 ## Sources
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)

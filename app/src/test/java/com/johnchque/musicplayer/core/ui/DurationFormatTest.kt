@@ -1,4 +1,4 @@
-package com.johnchque.musicplayer.feature.library.ui
+package com.johnchque.musicplayer.core.ui
 
 import org.junit.Assert.assertEquals
 import org.junit.Test

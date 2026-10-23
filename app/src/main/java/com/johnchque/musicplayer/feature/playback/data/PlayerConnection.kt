@@ -3,16 +3,22 @@ package com.johnchque.musicplayer.feature.playback.data
 import android.content.ComponentName
 import android.content.Context
 import androidx.core.content.ContextCompat
+import androidx.media3.common.C
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
 import com.google.common.util.concurrent.ListenableFuture
 import com.johnchque.musicplayer.feature.library.domain.Song
 import com.johnchque.musicplayer.feature.playback.service.PlaybackService
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.guava.await
+import kotlinx.coroutines.isActive
 
 /**
  * What the UI needs to know about playback. [songId] is null when nothing is loaded.
@@ -22,8 +28,12 @@ data class NowPlaying(
     val songId: Long? = null,
     val title: String? = null,
     val artist: String? = null,
+    val album: String? = null,
+    val durationMs: Long = 0,
     val isPlaying: Boolean = false,
     val hasNext: Boolean = false,
+    val shuffleEnabled: Boolean = false,
+    val repeatMode: RepeatMode = RepeatMode.Off,
 )
 
 /**
@@ -63,6 +73,17 @@ class PlayerConnection(private val context: Context) {
         controller = null
     }
 
+    /**
+     * The playback position, polled while collected. Media3 doesn't push position changes, so
+     * collect this only while a position is on screen.
+     */
+    fun positionUpdates(): Flow<Long> = flow {
+        while (currentCoroutineContext().isActive) {
+            emit(controller?.currentPosition ?: 0L)
+            delay(POSITION_POLL_INTERVAL_MS)
+        }
+    }
+
     /** Replaces the queue with [songs] and starts playing at [index]. */
     suspend fun play(songs: List<Song>, index: Int) {
         connect()
@@ -92,17 +113,40 @@ class PlayerConnection(private val context: Context) {
         controller?.seekToPrevious()
     }
 
+    fun seekTo(positionMs: Long) {
+        controller?.seekTo(positionMs)
+    }
+
+    fun toggleShuffle() {
+        val player = controller ?: return
+        player.shuffleModeEnabled = !player.shuffleModeEnabled
+    }
+
+    fun cycleRepeatMode() {
+        val player = controller ?: return
+        player.repeatMode = RepeatMode.fromMedia3(player.repeatMode).next().media3Mode
+    }
+
     private fun publish(player: Player) {
         val item = player.currentMediaItem
+        val metadata = item?.mediaMetadata
         _nowPlaying.value = NowPlaying(
             songId = item?.mediaId?.toLongOrNull(),
-            title = item?.mediaMetadata?.title?.toString(),
-            artist = item?.mediaMetadata?.artist?.toString(),
+            title = metadata?.title?.toString(),
+            artist = metadata?.artist?.toString(),
+            album = metadata?.albumTitle?.toString(),
+            durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: metadata?.durationMs ?: 0L,
             isPlaying = player.isPlayingOrAboutTo(),
             hasNext = player.hasNextMediaItem(),
+            shuffleEnabled = player.shuffleModeEnabled,
+            repeatMode = RepeatMode.fromMedia3(player.repeatMode),
         )
     }
 
     private fun Player.isPlayingOrAboutTo() =
         playWhenReady && playbackState != Player.STATE_IDLE && playbackState != Player.STATE_ENDED
+
+    private companion object {
+        const val POSITION_POLL_INTERVAL_MS = 200L
+    }
 }

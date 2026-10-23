@@ -7,11 +7,16 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
-class MiniPlayerViewModel(private val playerConnection: PlayerConnection) : ViewModel() {
+/** Shared by the mini-player and the Now Playing screen. */
+class PlayerViewModel(private val playerConnection: PlayerConnection) : ViewModel() {
 
     val nowPlaying: StateFlow<NowPlaying> = playerConnection.nowPlaying
+
+    /** Polls while collected; collect only while the position is visible. */
+    val position: Flow<Long> = playerConnection.positionUpdates()
 
     fun onPlayPause() = playerConnection.togglePlayPause()
 
@@ -19,10 +24,16 @@ class MiniPlayerViewModel(private val playerConnection: PlayerConnection) : View
 
     fun onPrevious() = playerConnection.skipToPrevious()
 
+    fun onSeek(positionMs: Long) = playerConnection.seekTo(positionMs)
+
+    fun onToggleShuffle() = playerConnection.toggleShuffle()
+
+    fun onCycleRepeat() = playerConnection.cycleRepeatMode()
+
     companion object {
         val Factory = viewModelFactory {
             initializer {
-                MiniPlayerViewModel((this[APPLICATION_KEY] as MusicPlayerApp).container.playerConnection)
+                PlayerViewModel((this[APPLICATION_KEY] as MusicPlayerApp).container.playerConnection)
             }
         }
     }

@@ -23,17 +23,11 @@ class MiniPlayerTest {
     private fun show(nowPlaying: NowPlaying) = composeRule.setContent {
         MiniPlayer(
             nowPlaying = nowPlaying,
+            onClick = { clicks += "open" },
             onPlayPause = { clicks += "playPause" },
             onNext = { clicks += "next" },
             onPrevious = { clicks += "previous" },
         )
-    }
-
-    @Test
-    fun hiddenWhenNothingIsLoaded() {
-        show(NowPlaying())
-
-        composeRule.onNodeWithContentDescription("Play").assertDoesNotExist()
     }
 
     @Test
@@ -54,6 +48,15 @@ class MiniPlayerTest {
         composeRule.onNodeWithContentDescription("Next").performClick()
 
         assertEquals(listOf("previous", "playPause", "next"), clicks)
+    }
+
+    @Test
+    fun tappingTheSongOpensNowPlaying() {
+        show(NowPlaying(songId = 1, title = "Beta Tone"))
+
+        composeRule.onNodeWithText("Beta Tone").performClick()
+
+        assertEquals(listOf("open"), clicks)
     }
 
     @Test
