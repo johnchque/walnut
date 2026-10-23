@@ -1,139 +1,129 @@
+// The only opt-in to experimental APIs in the app (decided 2026-10-24): Material 3's
+// BottomSheetScaffold and SheetState are @ExperimentalMaterial3Api. Keep their use inside this
+// file so a Material update only needs fixing here.
+@file:OptIn(ExperimentalMaterial3Api::class)
+
 package com.johnchque.musicplayer.feature.playback.ui
 
-import androidx.activity.compose.PredictiveBackHandler
-import androidx.compose.foundation.gestures.AnchoredDraggableDefaults
-import androidx.compose.foundation.gestures.AnchoredDraggableState
-import androidx.compose.foundation.gestures.DraggableAnchors
-import androidx.compose.foundation.gestures.Orientation
-import androidx.compose.foundation.gestures.anchoredDraggable
-import androidx.compose.foundation.gestures.animateTo
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
-import androidx.compose.foundation.layout.offset
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
+import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.BottomSheetScaffold
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.SheetValue
+import androidx.compose.material3.rememberBottomSheetScaffoldState
+import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.saveable.rememberSaveable
-import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
-import kotlin.math.roundToInt
-
-enum class PlayerSheetValue { Collapsed, Expanded }
-
-typealias PlayerSheetState = AnchoredDraggableState<PlayerSheetValue>
-
-/** Survives configuration changes and process death. */
-@Composable
-fun rememberPlayerSheetState(): PlayerSheetState =
-    rememberSaveable(saver = AnchoredDraggableState.Saver()) { AnchoredDraggableState(PlayerSheetValue.Collapsed) }
+import kotlinx.coroutines.launch
 
 /**
- * A full-height panel that rests with only its top [collapsedHeight] (plus the navigation bar)
- * visible. Drag it, or call [PlayerSheetState.animateTo], to move between the two positions.
- * [collapsedContent] fades out and [expandedContent] fades in as it opens. [expandedContent] is
- * only composed while the sheet is at least partly open, so it costs nothing while collapsed.
+ * The app's main layout: [content] (the library) with a Material bottom sheet for the player.
+ * Collapsed, the sheet shows [collapsedContent] (the mini-player) above the navigation bar; it has
+ * no drag handle, so the mini-player itself is what you drag or tap. Expanded, it shows
+ * [expandedContent] (Now Playing) up to just below the status bar. Dragging cross-fades the two. [expandedContent] is only composed while the sheet is at
+ * least partly open, so it costs nothing while collapsed.
  *
- * Offsets are read in the layout and draw phases only, so dragging doesn't recompose.
+ * With [showPlayer] false the sheet is out of view and can't be dragged.
+ * [content] receives the padding that keeps it clear of the collapsed sheet.
  */
 @Composable
-fun PlayerSheet(
-    state: PlayerSheetState,
+fun PlayerSheetScaffold(
+    showPlayer: Boolean,
     collapsedHeight: Dp,
-    collapsedContent: @Composable () -> Unit,
-    expandedContent: @Composable () -> Unit,
+    collapsedContent: @Composable (expand: () -> Unit) -> Unit,
+    expandedContent: @Composable (collapse: () -> Unit) -> Unit,
     modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
 ) {
+    val sheetState = rememberStandardBottomSheetState(
+        initialValue = SheetValue.PartiallyExpanded,
+        skipHiddenState = true,
+    )
+    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+    val scope = rememberCoroutineScope()
+    val expand: () -> Unit = { scope.launch { sheetState.expand() } }
+    val collapse: () -> Unit = { scope.launch { sheetState.partialExpand() } }
+
+    val density = LocalDensity.current
+    val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
+    val statusBarPx = WindowInsets.statusBars.getTop(density)
+    val peekPx = with(density) { collapsedHeight.roundToPx() } + navigationBarPx
+    val peekHeight = if (showPlayer) with(density) { peekPx.toDp() } else 0.dp
+
+    // Back closes the sheet before leaving the screen.
+    BackHandler(enabled = showPlayer && sheetState.targetValue == SheetValue.Expanded) { collapse() }
+
+    // Don't reopen expanded the next time something plays.
+    LaunchedEffect(showPlayer) {
+        if (!showPlayer && sheetState.currentValue == SheetValue.Expanded) sheetState.partialExpand()
+    }
+
     BoxWithConstraints(modifier.fillMaxSize()) {
-        val density = LocalDensity.current
-        val fullHeightPx = constraints.maxHeight.toFloat()
-        val peekPx = with(density) { collapsedHeight.toPx() } + WindowInsets.navigationBars.getBottom(density)
-        val collapsedOffsetPx = (fullHeightPx - peekPx).coerceAtLeast(0f)
+        val layoutHeightPx = constraints.maxHeight
+        // Open, the sheet stops below the status bar, like Material's full-height sheets.
+        val sheetBodyHeight = with(density) { (layoutHeightPx - statusBarPx).coerceAtLeast(0).toDp() }
+        val expandedOffsetPx = statusBarPx.toFloat()
+        val collapsedOffsetPx = (layoutHeightPx - peekPx).toFloat()
 
-        LaunchedEffect(state, collapsedOffsetPx) {
-            state.updateAnchors(
-                DraggableAnchors {
-                    PlayerSheetValue.Collapsed at collapsedOffsetPx
-                    PlayerSheetValue.Expanded at 0f
-                },
-            )
+        // 0 = collapsed, 1 = expanded. Read in the draw phase so dragging doesn't recompose.
+        fun openFraction(): Float {
+            val offset = runCatching { sheetState.requireOffset() }.getOrNull() ?: return 0f
+            val range = collapsedOffsetPx - expandedOffsetPx
+            return if (range <= 0f) 1f else ((collapsedOffsetPx - offset) / range).coerceIn(0f, 1f)
         }
+        val showExpanded by remember(collapsedOffsetPx, expandedOffsetPx) { derivedStateOf { openFraction() > 0f } }
+        val showCollapsed by remember(collapsedOffsetPx, expandedOffsetPx) { derivedStateOf { openFraction() < 1f } }
+        val expanded = showPlayer && sheetState.currentValue == SheetValue.Expanded
 
-        // Before anchors exist, offset is NaN; treat that as resting at the target position.
-        fun currentOffset(): Float = state.offset.takeUnless { it.isNaN() }
-            ?: if (state.currentValue == PlayerSheetValue.Expanded) 0f else collapsedOffsetPx
-
-        fun openFraction(): Float =
-            if (collapsedOffsetPx == 0f) 1f else (1f - currentOffset() / collapsedOffsetPx).coerceIn(0f, 1f)
-
-        // Keyed on the collapsed offset: it changes when insets arrive or the window resizes.
-        val showExpanded by remember(collapsedOffsetPx) { derivedStateOf { openFraction() > 0f } }
-        val showCollapsed by remember(collapsedOffsetPx) { derivedStateOf { openFraction() < 1f } }
-
-        var backProgress by remember { mutableFloatStateOf(0f) }
-        PredictiveBackHandler(enabled = state.targetValue == PlayerSheetValue.Expanded) { backEvents ->
-            try {
-                backEvents.collect { backProgress = it.progress }
-                state.animateTo(PlayerSheetValue.Collapsed)
-            } finally {
-                backProgress = 0f
-            }
-        }
-
-        Surface(
-            modifier = Modifier
-                .offset { IntOffset(0, currentOffset().roundToInt()) }
-                .graphicsLayer {
-                    // Predictive back preview: shrink slightly toward the bottom as the gesture progresses.
-                    val scale = 1f - BACK_SCALE_DELTA * backProgress
-                    scaleX = scale
-                    scaleY = scale
-                    transformOrigin = TransformOrigin(0.5f, 1f)
-                    shape = RoundedCornerShape(CORNER_RADIUS * backProgress)
-                    clip = backProgress > 0f
+        BottomSheetScaffold(
+            scaffoldState = scaffoldState,
+            sheetPeekHeight = peekHeight,
+            sheetSwipeEnabled = showPlayer,
+            // A full-screen player spans the width; Material's default caps sheets at 640 dp.
+            sheetMaxWidth = Dp.Unspecified,
+            // No handle: the mini-player is the part you grab.
+            sheetDragHandle = null,
+            sheetContent = {
+                Box(Modifier.fillMaxWidth().height(sheetBodyHeight)) {
+                    if (showExpanded) {
+                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha(openFraction()) }) {
+                            expandedContent(collapse)
+                        }
+                    }
+                    if (showCollapsed) {
+                        Box(
+                            Modifier
+                                .fillMaxWidth()
+                                .height(collapsedHeight)
+                                .graphicsLayer { alpha = collapsedAlpha(openFraction()) },
+                        ) {
+                            collapsedContent(expand)
+                        }
+                    }
                 }
-                .fillMaxSize()
-                .anchoredDraggable(
-                    state = state,
-                    orientation = Orientation.Vertical,
-                    flingBehavior = AnchoredDraggableDefaults.flingBehavior(state),
-                ),
-            color = MaterialTheme.colorScheme.surfaceContainer,
+            },
         ) {
-            Box {
-                if (showExpanded) {
-                    Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha(openFraction()) }) {
-                        expandedContent()
-                    }
-                }
-                if (showCollapsed) {
-                    Box(
-                        Modifier
-                            .fillMaxWidth()
-                            .height(collapsedHeight)
-                            .align(Alignment.TopStart)
-                            .graphicsLayer { alpha = collapsedAlpha(openFraction()) },
-                    ) {
-                        collapsedContent()
-                    }
-                }
+            // Hidden from accessibility services while covered by the expanded player.
+            Box(if (expanded) Modifier.clearAndSetSemantics {} else Modifier) {
+                content(PaddingValues(bottom = peekHeight))
             }
         }
     }
@@ -144,6 +134,3 @@ fun PlayerSheet(
 private fun collapsedAlpha(fraction: Float) = (1f - fraction * 4f).coerceIn(0f, 1f)
 
 private fun expandedAlpha(fraction: Float) = ((fraction - 0.25f) / 0.75f).coerceIn(0f, 1f)
-
-private const val BACK_SCALE_DELTA = 0.1f
-private val CORNER_RADIUS = 28.dp

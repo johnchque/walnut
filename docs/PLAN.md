@@ -177,6 +177,19 @@ How it's built (`feature/playback/ui/PlayerSheet.kt`, `AppRoot.kt`):
 - **Shared code:** `formatDuration` moved to `core/ui` so the song list and Now Playing both use it.
 - **Media3 behavior:** with repeat set to "one", Next is disabled on the last song of the play order, including the shuffled order. That's Media3's documented behavior for `hasNextMediaItem()`.
 
+#### M6 follow-up – Material bottom sheet (2026-10-24)
+The custom panel was replaced with Material 3's `BottomSheetScaffold` (decision 4).
+- `PlayerSheetScaffold` wraps it. Collapsed, it shows only the mini-player above the navigation bar. There's no drag handle (`sheetDragHandle = null`): the mini-player is the part you drag or tap. Open, it stops just below the status bar, with Material's rounded corners. It spans the full width (`sheetMaxWidth = Dp.Unspecified`; the default caps sheets at 640 dp) and can't be dragged before anything plays.
+- **Kept from M6:**
+    - The mini-player/Now Playing fade, read while drawing.
+    - Now Playing only exists while the sheet is at least partly open.
+    - The library is hidden from accessibility while the sheet is open.
+    - The sheet resets to collapsed when playback goes away.
+- **Back:** closes the sheet through `BackHandler`. Material's standard sheet has no predictive back preview, so the shrink effect from the custom panel is gone; the system's own back arrow animation still shows.
+- **Accessibility:** opening is the mini-player's "Open Now Playing" click action and closing is Now Playing's "Close Now Playing" button, since there's no drag handle and so none of its built-in actions.
+- **Checks:** `PlayerSheetTest` (6): starts collapsed, out of view before playback, tap opens, swipe down closes, swipe up opens, back closes, library hidden while open. On the emulator, drag up, drag down, the back key and the edge back gesture all work, and back when collapsed leaves the app.
+- **Still open:** in landscape the Now Playing content (square artwork up to 360 dp) is taller than the screen and cuts off the title and controls. This is a layout fix in `NowPlayingScreen`, separate from the sheet.
+
 #### M6 follow-up – smooth progress bar (2026-10-24)
 The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song change sent the new title and duration before the next poll brought the new position, and the bar sprang back after a seek.
 - **Position from events:** `PlayerConnection` no longer polls. Each player event records a `PositionSnapshot` (position, time taken, speed) together with the rest of `NowPlaying`, so a song change updates title, duration and position at once. The bar jumps straight to the start; there's deliberately no animation, as you asked.
@@ -222,6 +235,7 @@ Playlists, equalizer, tag editing, sleep timer, lyrics, Android Auto, `DefaultPr
 1. Keep `targetSdk 37`: **yes** (decided 2026-10-23).
 2. Hand-written dependency container instead of Hilt for v1: **yes** (decided 2026-10-23).
 3. Stable APIs only, with no `@OptIn` for experimental or unstable markers (decided 2026-10-24). The library's Material 3 `TopAppBar` (`@ExperimentalMaterial3Api`) was replaced by `core/ui/ScreenHeader`; the project has no opt-ins left.
+4. **One exception:** the player sheet uses Material 3's `BottomSheetScaffold` (`@ExperimentalMaterial3Api`), for a native Material feel (decided 2026-10-24). The opt-in is a file-level `@OptIn` in `feature/playback/ui/PlayerSheet.kt` only, so a Material update needs fixing in one place. It replaced the custom `AnchoredDraggable` panel from M6.
 
 ## Sources
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)
