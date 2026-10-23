@@ -6,4 +6,8 @@
     <string name="permission_rationale">Music Player needs access to your audio files to list and play your music.</string>
     <string name="permission_grant">Grant access</string>
     <string name="permission_open_settings">Open settings</string>
+    <string name="player_play">Play</string>
+    <string name="player_pause">Pause</string>
+    <string name="player_next">Next</string>
+    <string name="player_previous">Previous</string>
 </resources>

@@ -29,6 +29,8 @@ The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android
 
 ## How track switching stays fast
 
+> v1 status (2026-10-23): only the first and third points are built (one player for the whole session, and light `MediaItem`s). Preloading, the `seekTo` shortcut and the timing log were deferred; see **Later: switching speed**.
+
 - **One player for the whole session.** A single `ExoPlayer` lives inside `PlaybackService`. We never create, release or re-prepare a player per track.
 - **The song list is the queue.** Tapping a song when the queue already matches the list just calls `seekTo(index, 0)`, a jump inside an already-prepared playlist. We only call `setMediaItems(list, index, 0)` when the list itself changes, which costs more because the whole list crosses process boundaries.
 - **Light `MediaItem`s.** Each item carries only an ID, the `content://` URI, title, artist and an artwork URI. No embedded artwork bytes, so queue updates stay cheap with 10k+ songs.
@@ -52,7 +54,7 @@ com.johnchque.musicplayer
     │   └── ui/     LibraryViewModel, SongListScreen
     └── playback/
         ├── service/ PlaybackService (MediaSessionService + ExoPlayer)
-        ├── data/    PlayerConnection (MediaController → StateFlow)
+        ├── data/    PlayerConnection (MediaController → StateFlow), MediaItems
         └── ui/      MiniPlayer
 ```
 
@@ -88,17 +90,41 @@ No Java is on PATH. To build from a terminal, set `JAVA_HOME="/Applications/Andr
 How it works: the fingerprint is `getVersion()` plus `getGeneration()` for each external volume, saved in SharedPreferences after each successful sync. The app syncs on every resume; when the fingerprint is unchanged, it skips the scan. Deletions run in chunks of 900 IDs to stay under SQLite's limit on bound variables.
 
 ### M3 – Background playback and notification
-- [ ] `PlaybackService` holds the `ExoPlayer` and `MediaSession`, with audio focus handling on (`setAudioAttributes(..., true)`) and `setHandleAudioBecomingNoisy(true)` (pause when headphones are unplugged).
-- [ ] Add the manifest permissions and the `<service>` entry.
-- [ ] `PlayerConnection` wraps the `MediaController`. Tapping a song plays it.
-- [ ] Decide what happens when the app is swiped away: stop if paused, keep playing if playing.
-- **Check:** playback continues after leaving the app. The notification and lock screen controls work. `adb shell dumpsys media_session` shows the session. Unplugging headphones pauses playback.
+- [x] `PlaybackService` holds the `ExoPlayer` and `MediaSession`, with audio focus handling on (`setAudioAttributes(..., true)`) and `setHandleAudioBecomingNoisy(true)` (pause when headphones are unplugged).
+- [x] Add the manifest permissions and the `<service>` entry.
+- [x] `PlayerConnection` wraps the `MediaController`. Tapping a song plays it.
+- [x] Decide what happens when the app is swiped away: stop if paused, keep playing if playing.
+- **Check:** playback continues after leaving the app. The notification and lock screen controls work. `adb shell dumpsys media_session` shows the session. Unplugging headphones pauses playback. ✅ 2026-10-23, with two gaps:
+    - Verified on the API 36 emulator:
+        - The service runs in the foreground with the `mediaPlayback` type, and the session reports `PLAYING` with the right metadata.
+        - The app holds audio focus as `USAGE_MEDIA`/`CONTENT_TYPE_MUSIC`.
+        - The shade's play, pause, previous and next buttons all work, without the `POST_NOTIFICATIONS` permission.
+        - Swiping away while playing keeps the music going. Swiping away while paused stops the service and removes the notification.
+    - **Not verified:** lock screen controls (the emulator has no screen lock) and pausing on headphone unplug (no headset on the emulator). Check both on a real device.
 
-### M4 – Fast switching and mini-player
-- [ ] Turn on preloading. Taps on a matching queue go through `seekTo`.
-- [ ] Add a mini-player with play/pause, next and previous.
-- [ ] Add the tap-to-playing latency log.
-- **Check:** record a baseline for tapping a song and for next/previous, then set a time budget from it. A unit test confirms that tapping with an unchanged queue doesn't call `setMediaItems`.
+Implementation notes:
+- `onTaskRemoved` uses the stable check from the Media3 docs (`playWhenReady`, item count, `STATE_ENDED`). `isPlaybackOngoing()` and `pauseAllPlayersAndStopSelf()` are `@UnstableApi`, and lint fails on them.
+- `onAddMediaItems` rebuilds the `content://` URI from the media ID whenever an item arrives without one. This also covers external controllers.
+- `PlayerConnection` connects in `MainActivity.onStart` and releases in `onStop`.
+
+### M4 – Mini-player
+Scope changed on 2026-10-23: v1 uses Media3's default playback settings, with no latency tuning. The tuning items moved to **Later: switching speed** below.
+
+- [x] Add a mini-player with play/pause, next and previous.
+- **Check:** ✅ 2026-10-23:
+    - `MiniPlayerTest` (4 Compose UI tests) passes. It covers: hidden when nothing is loaded, showing the song with a pause button while playing, each button calling its action, and Next disabled on the last song.
+    - On the emulator, pause, play, next and previous all changed the session state as expected. The list highlight followed the current song, and Next was disabled on the last song.
+
+Implementation notes:
+- `PlayerConnection` now publishes the title, artist and whether there's a next song, and has `togglePlayPause`, `skipToNext` and `skipToPrevious`. All of them use stable `Player` methods.
+- The play/pause icon follows `playWhenReady` (excluding the idle and ended states), not `isPlaying`, so it doesn't flicker while buffering.
+- The icons are four small vector drawables, so the large material-icons-extended library isn't needed.
+
+### Later: switching speed
+Not in v1; revisit when switching speed needs work.
+- Preloading upcoming items (`ExoPlayer.Builder.setPreloadConfiguration`). Check whether it's `@UnstableApi` first, since the project uses stable APIs only.
+- Tapping a song in an unchanged queue calls `seekTo(index, 0)` instead of `setMediaItems`.
+- Log the time from tap to playing, then set a time budget from the measured baseline.
 
 ### Not in v1
 Album, artist and folder screens; artwork loading; playback resumption (`MediaButtonReceiver`); search; equalizer; tag editing; `DefaultPreloadManager`.

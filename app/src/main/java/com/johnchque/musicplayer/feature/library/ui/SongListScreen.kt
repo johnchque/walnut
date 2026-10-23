@@ -1,5 +1,6 @@
 package com.johnchque.musicplayer.feature.library.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -14,6 +15,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -24,6 +26,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -37,7 +40,10 @@ import com.johnchque.musicplayer.feature.library.domain.Song
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory)) {
+fun LibraryRoute(
+    bottomBar: @Composable () -> Unit = {},
+    viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
+) {
     val permission = rememberAudioPermissionState()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
@@ -50,6 +56,7 @@ fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewMo
     Scaffold(
         modifier = Modifier.fillMaxSize(),
         topBar = { TopAppBar(title = { Text(stringResource(R.string.library_title)) }) },
+        bottomBar = bottomBar,
     ) { innerPadding ->
         when {
             !permission.isGranted -> PermissionRequest(permission, Modifier.padding(innerPadding))
@@ -57,7 +64,10 @@ fun LibraryRoute(viewModel: LibraryViewModel = viewModel(factory = LibraryViewMo
                 Modifier.fillMaxSize().padding(innerPadding),
                 contentAlignment = Alignment.Center,
             ) { CircularProgressIndicator() }
-            else -> SongList((uiState as LibraryUiState.Loaded).songs, innerPadding)
+            else -> {
+                val loaded = uiState as LibraryUiState.Loaded
+                SongList(loaded.songs, loaded.currentSongId, viewModel::onSongClick, innerPadding)
+            }
         }
     }
 }
@@ -83,7 +93,12 @@ private fun PermissionRequest(permission: AudioPermissionState, modifier: Modifi
 }
 
 @Composable
-private fun SongList(songs: List<Song>, contentPadding: PaddingValues) {
+private fun SongList(
+    songs: List<Song>,
+    currentSongId: Long?,
+    onSongClick: (Song) -> Unit,
+    contentPadding: PaddingValues,
+) {
     if (songs.isEmpty()) {
         Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
             Text(stringResource(R.string.library_empty))
@@ -92,15 +107,23 @@ private fun SongList(songs: List<Song>, contentPadding: PaddingValues) {
     }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
         items(songs, key = { it.id }, contentType = { "song" }) { song ->
-            SongRow(song)
+            SongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song) })
         }
     }
 }
 
 @Composable
-private fun SongRow(song: Song) {
+private fun SongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
     ListItem(
-        headlineContent = { Text(song.title, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+        modifier = Modifier.clickable(onClick = onClick),
+        headlineContent = {
+            Text(
+                song.title,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                fontWeight = if (isCurrent) FontWeight.SemiBold else null,
+            )
+        },
         supportingContent = {
             val artist = song.artist ?: stringResource(R.string.unknown_artist)
             Text(
@@ -108,6 +131,11 @@ private fun SongRow(song: Song) {
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
+        },
+        colors = if (isCurrent) {
+            ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.secondaryContainer)
+        } else {
+            ListItemDefaults.colors()
         },
     )
 }
