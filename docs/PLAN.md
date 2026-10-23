@@ -177,6 +177,18 @@ How it's built (`feature/playback/ui/PlayerSheet.kt`, `AppRoot.kt`):
 - **Shared code:** `formatDuration` moved to `core/ui` so the song list and Now Playing both use it.
 - **Media3 behavior:** with repeat set to "one", Next is disabled on the last song of the play order, including the shuffled order. That's Media3's documented behavior for `hasNextMediaItem()`.
 
+#### M6 follow-up – smooth progress bar (2026-10-24)
+The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song change sent the new title and duration before the next poll brought the new position, and the bar sprang back after a seek.
+- **Position from events:** `PlayerConnection` no longer polls. Each player event records a `PositionSnapshot` (position, time taken, speed) together with the rest of `NowPlaying`, so a song change updates title, duration and position at once. The bar jumps straight to the start; there's deliberately no animation, as you asked.
+- **Smooth drawing:** `SeekBar` (`feature/playback/ui/SeekBar.kt`) is a custom bar drawn with stable foundation APIs. It reads the position only while drawing, so a frame loop (`withFrameMillis`) advances it at 60 fps without recomposing. The time labels recompose once a second through `derivedStateOf`. Material 3's `Slider` takes its value during composition, so it would recompose every frame.
+- **Seeking:** after a seek, the bar holds the chosen position until the player reports again.
+- **Touch and accessibility:** tap and horizontal drag to seek, while vertical drags still move the player panel. Right-to-left layouts are supported. Accessibility gets progress information, the elapsed time as the state description, and set-progress.
+- **Checks:**
+    - `PositionSnapshotTest` (6 unit tests).
+    - `NowPlayingScreenTest`, now 8 tests including tap-to-seek, accessibility progress and set-progress.
+    - Emulator: 300 frames in 5 s while playing (60 fps, 1 janky frame), 0 frames while paused. After Next, title, 0:00 and the bar reset appear together.
+- **Tests:** they now use the `junit4.v2` compose rules (the v1 ones are deprecated). One instrumented run had a one-off "activity destroyed" failure; three reruns passed.
+
 ### M7 – Remember the queue, resume playback
 - [ ] Save the queue (song IDs), the current index and the position in Room, on pause, on track change and periodically while playing.
 - [ ] Restore them when the service starts, so the mini-player shows the last song after a restart.

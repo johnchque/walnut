@@ -1,5 +1,6 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
+import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -21,9 +22,13 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
 import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Slider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -43,14 +48,11 @@ import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode
 
-/** Collects the polled position only while this screen is composed and the app is visible. */
 @Composable
 fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
     val nowPlaying by viewModel.nowPlaying.collectAsStateWithLifecycle()
-    val positionMs by viewModel.position.collectAsStateWithLifecycle(initialValue = 0L)
     NowPlayingScreen(
         nowPlaying = nowPlaying,
-        positionMs = positionMs,
         onCollapse = onCollapse,
         onPlayPause = viewModel::onPlayPause,
         onNext = viewModel::onNext,
@@ -64,7 +66,6 @@ fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
 @Composable
 fun NowPlayingScreen(
     nowPlaying: NowPlaying,
-    positionMs: Long,
     onCollapse: () -> Unit,
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
@@ -73,6 +74,7 @@ fun NowPlayingScreen(
     onToggleShuffle: () -> Unit,
     onCycleRepeat: () -> Unit,
     modifier: Modifier = Modifier,
+    clock: () -> Long = SystemClock::elapsedRealtime,
 ) {
     Column(
         modifier = modifier
@@ -98,8 +100,7 @@ fun NowPlayingScreen(
 
         SongInfo(nowPlaying)
         Spacer(Modifier.height(16.dp))
-        SeekBar(positionMs = positionMs, durationMs = nowPlaying.durationMs, onSeek = onSeek)
-        Spacer(Modifier.height(8.dp))
+        SongProgress(nowPlaying = nowPlaying, onSeek = onSeek, clock = clock)
         Controls(
             nowPlaying = nowPlaying,
             onPlayPause = onPlayPause,
@@ -159,27 +160,63 @@ private fun SongInfo(nowPlaying: NowPlaying) {
     }
 }
 
-/** While dragging, shows the dragged position and seeks only on release. */
+/**
+ * Elapsed/remaining times and the seek bar, extrapolated from the player's last
+ * [PositionSnapshot]. While playing, a frame loop advances the bar; only drawing reads the
+ * per-frame position, so the bar glides without recomposing. The time labels recompose once
+ * a second. A song change resets the bar in the same update as the title, and after a seek the
+ * bar holds the chosen position until the player confirms it.
+ */
 @Composable
-private fun SeekBar(positionMs: Long, durationMs: Long, onSeek: (Long) -> Unit) {
-    var dragPositionMs by remember { mutableStateOf<Float?>(null) }
-    val shownPositionMs = dragPositionMs?.toLong() ?: positionMs.coerceIn(0L, durationMs.coerceAtLeast(0L))
+private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: () -> Long) {
+    val snapshot by rememberUpdatedState(nowPlaying.position)
+    val durationMs by rememberUpdatedState(nowPlaying.durationMs)
+    var nowMs by remember { mutableLongStateOf(clock()) }
+    var scrubFraction by remember { mutableStateOf<Float?>(null) }
+    var heldFraction by remember { mutableStateOf<Float?>(null) }
+
+    fun liveFraction(): Float {
+        val duration = durationMs
+        return if (duration > 0) snapshot.positionAt(nowMs, duration).toFloat() / duration else 0f
+    }
+
+    fun shownFraction(): Float = scrubFraction ?: heldFraction ?: liveFraction()
+
+    fun shownPositionMs(): Long =
+        (scrubFraction ?: heldFraction)?.let { (it * durationMs).toLong() } ?: snapshot.positionAt(nowMs, durationMs)
+
+    LaunchedEffect(nowPlaying.position) {
+        heldFraction = null // the player has reported again, so it knows about any seek
+        nowMs = clock()
+        if (nowPlaying.position.isAdvancing) {
+            while (true) withFrameMillis { nowMs = clock() }
+        }
+    }
+
+    // Recomposes only when the displayed second changes, not on every frame.
+    val shownSeconds by remember { derivedStateOf { shownPositionMs() / 1000 } }
+    val shownMs = shownSeconds * 1000
+    val elapsedText = formatDuration(shownMs)
+
     Column(Modifier.fillMaxWidth()) {
-        Slider(
-            value = shownPositionMs.toFloat(),
-            onValueChange = { dragPositionMs = it },
-            onValueChangeFinished = {
-                dragPositionMs?.let { onSeek(it.toLong()) }
-                dragPositionMs = null
+        SeekBar(
+            progress = { shownFraction() },
+            onScrub = { scrubFraction = it },
+            onScrubFinished = {
+                val target = scrubFraction ?: return@SeekBar
+                heldFraction = target
+                scrubFraction = null
+                onSeek((target * durationMs).toLong())
             },
-            valueRange = 0f..durationMs.coerceAtLeast(1L).toFloat(),
-            enabled = durationMs > 0,
-            modifier = Modifier.semantics { stateDescription = formatDuration(shownPositionMs) },
+            isScrubbing = scrubFraction != null,
+            enabled = nowPlaying.durationMs > 0,
+            accessibilityProgress = if (nowPlaying.durationMs > 0) shownMs.toFloat() / nowPlaying.durationMs else 0f,
+            stateDescription = elapsedText,
         )
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(formatDuration(shownPositionMs), style = MaterialTheme.typography.labelMedium)
+            Text(elapsedText, style = MaterialTheme.typography.labelMedium)
             Text(
-                "-${formatDuration(durationMs - shownPositionMs)}",
+                "-${formatDuration(nowPlaying.durationMs - shownMs)}",
                 style = MaterialTheme.typography.labelMedium,
             )
         }

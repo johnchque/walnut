@@ -7,16 +7,12 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
-import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 
 /** Shared by the mini-player and the Now Playing screen. */
 class PlayerViewModel(private val playerConnection: PlayerConnection) : ViewModel() {
 
     val nowPlaying: StateFlow<NowPlaying> = playerConnection.nowPlaying
-
-    /** Polls while collected; collect only while the position is visible. */
-    val position: Flow<Long> = playerConnection.positionUpdates()
 
     fun onPlayPause() = playerConnection.togglePlayPause()
 
