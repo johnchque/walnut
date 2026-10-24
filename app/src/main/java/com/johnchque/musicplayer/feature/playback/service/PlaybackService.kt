@@ -20,6 +20,7 @@ import com.johnchque.musicplayer.feature.playback.data.SavedPlaybackRepository
 import com.johnchque.musicplayer.feature.playback.data.SavedQueue
 import com.johnchque.musicplayer.feature.playback.data.toMediaItem
 import com.johnchque.musicplayer.feature.playback.data.withPlaybackUri
+import com.johnchque.musicplayer.feature.widget.PlayerWidgetUpdater
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.guava.future
 import kotlinx.coroutines.launch
@@ -37,6 +38,7 @@ class PlaybackService : MediaSessionService() {
 
     private var mediaSession: MediaSession? = null
     private var stateSaver: PlaybackStateSaver? = null
+    private var widgetUpdater: PlayerWidgetUpdater? = null
 
     override fun onCreate() {
         super.onCreate()
@@ -55,6 +57,7 @@ class PlaybackService : MediaSessionService() {
 
         stateSaver = PlaybackStateSaver(player, container.savedPlaybackRepository, container.applicationScope)
             .also(player::addListener)
+        widgetUpdater = PlayerWidgetUpdater(this, container.applicationScope).also(player::addListener)
 
         mediaSession = MediaSession.Builder(this, player)
             .setSessionActivity(
@@ -101,12 +104,14 @@ class PlaybackService : MediaSessionService() {
     override fun onDestroy() {
         // Save before the player is released; the write itself runs in the app-wide scope.
         stateSaver?.saveNow()
+        widgetUpdater?.onServiceStopped()
         mediaSession?.run {
             player.release()
             release()
         }
         mediaSession = null
         stateSaver = null
+        widgetUpdater = null
         super.onDestroy()
     }
 

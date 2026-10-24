@@ -52,10 +52,11 @@ com.johnchque.musicplayer
     │   │           PrefsLibrarySyncState, LibraryRepository
     │   ├── domain/ Song
     │   └── ui/     LibraryViewModel, SongListScreen
-    └── playback/
-        ├── service/ PlaybackService (MediaSessionService + ExoPlayer)
-        ├── data/    PlayerConnection (MediaController → StateFlow), MediaItems
-        └── ui/      MiniPlayer
+    ├── playback/
+    │   ├── service/ PlaybackService (MediaSessionService + ExoPlayer)
+    │   ├── data/    PlayerConnection (MediaController → StateFlow), MediaItems
+    │   └── ui/      MiniPlayer
+    └── widget/      PlayerWidgetProvider, PlayerWidget, PlayerWidgetUpdater
 ```
 
 v1 uses a small hand-written dependency container instead of Hilt: one less KSP processor and faster builds. Hilt can come later.
@@ -221,6 +222,17 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
         - With the service stopped (swiped away while paused) and the process killed, `cmd media_session dispatch play` started the app through `MediaButtonReceiver` and resumed "Blue Song" at its saved position.
         - If the process is killed while the service is still started, Android restarts it, and the restore-on-start path covers that.
 
+### Home screen widget
+**Done 2026-10-24.** A simple player widget, like the mini-player: 44 dp art, title, artist, previous, play/pause, next. Tapping the rest opens the app.
+- [x] Classic `AppWidgetProvider` with RemoteViews (no Glance, which would add Compose runtime work and a larger APK for one small layout).
+    - **No schedule:** `updatePeriodMillis = 0`. `PlayerWidgetUpdater`, a player listener in `PlaybackService`, pushes song changes and play/pause only, never the position. The widget shows paused when the service stops.
+    - **Full updates only:** `updateAppWidget`, never a partial update, so the art bitmap is replaced instead of piling up. The art is decoded at 44 dp with `loadThumbnail`, and the last one is kept so play/pause doesn't decode again.
+    - **Placed or redrawn by the launcher:** `onUpdate` draws the current song, or the last saved one.
+    - **After an app update:** the provider also handles `MY_PACKAGE_REPLACED`. The launcher drops the app's views on update, and the system's own update broadcast was seen being skipped during a reinstall, which left a widget whose buttons did nothing.
+    - **Look:** Material You system colors (light and dark), the system widget corner radius, horizontal resizing, and the real layout as the picker preview.
+- [x] Buttons broadcast to the provider, which sends them to the service through a short-lived `MediaController` (on the application context: a receiver's own context can't bind to services, and using it crashed the app). If nothing is loaded, play is sent as a media button to the app, so `MediaButtonReceiver` and `onPlaybackResumption` resume the saved queue. No unstable API is used: `MediaButtonReceiver` is `@UnstableApi`, so it's reached through its manifest intent filter, not by class.
+- **Checks:** ✅ On the emulator: play, next, previous and pause from the home screen, with the app in the background, after the process was killed, and after a reinstall; no crashes, and Android allowed the foreground start from the widget tap. Dark mode and album art checked. The widget code is mostly framework calls and has no automated tests.
+
 ### M8 – Browse by album, artist and folder
 **Partly done 2026-10-24: Artists tab.**
 - [x] Tabs in the header ("Songs  Artists"). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
@@ -334,6 +346,7 @@ Playlists, equalizer, tag editing, sleep timer, lyrics, Android Auto, `DefaultPr
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)
 - [Media3 background playback](https://developer.android.com/media/media3/session/background-playback)
 - [Media3 preloading](https://developer.android.com/media/media3/exoplayer/preloading-media)
+- [App widgets: overview and best practices](https://developer.android.com/develop/ui/views/appwidgets/overview)
 - [Room release notes](https://developer.android.com/jetpack/androidx/releases/room)
 - [Android 16 behavior changes (targeting 16)](https://developer.android.com/about/versions/16/behavior-changes-16)
 - [Android 16 behavior changes (all apps)](https://developer.android.com/about/versions/16/behavior-changes-all)

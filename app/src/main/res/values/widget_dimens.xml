@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Same as the in-app mini-player's art. -->
+    <dimen name="widget_art_size">44dp</dimen>
+    <dimen name="widget_art_placeholder_padding">12dp</dimen>
+</resources>

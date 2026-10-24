@@ -31,4 +31,8 @@
     <string name="player_open">Open Now Playing</string>
     <string name="player_close">Close Now Playing</string>
     <string name="now_playing_title">Now playing</string>
+    <string name="widget_name">Music Player</string>
+    <string name="widget_description">Play, pause and skip from the home screen</string>
+    <string name="widget_nothing_playing">Nothing playing</string>
+    <string name="widget_tap_to_open">Tap to open</string>
 </resources>
