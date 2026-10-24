@@ -1,16 +1,14 @@
 package com.johnchque.musicplayer.feature.widget
 
-import android.app.PendingIntent
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
-import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Size
 import android.widget.RemoteViews
-import com.johnchque.musicplayer.MainActivity
 import com.johnchque.musicplayer.R
+import com.johnchque.musicplayer.core.ui.openAppPendingIntent
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.io.IOException
@@ -93,12 +91,7 @@ object PlayerWidget {
 
             setOnClickPendingIntent(
                 android.R.id.background,
-                PendingIntent.getActivity(
-                    context,
-                    0,
-                    Intent(context, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
+                openAppPendingIntent(context),
             )
             setOnClickPendingIntent(R.id.widget_play_pause, PlayerWidgetProvider.actionIntent(context, WidgetAction.PlayPause))
             setOnClickPendingIntent(R.id.widget_previous, PlayerWidgetProvider.actionIntent(context, WidgetAction.Previous))

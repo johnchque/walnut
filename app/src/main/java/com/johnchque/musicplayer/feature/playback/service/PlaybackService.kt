@@ -1,6 +1,5 @@
 package com.johnchque.musicplayer.feature.playback.service
 
-import android.app.PendingIntent
 import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
@@ -14,7 +13,7 @@ import androidx.media3.session.MediaSession.MediaItemsWithStartPosition
 import androidx.media3.session.MediaSessionService
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import com.johnchque.musicplayer.MainActivity
+import com.johnchque.musicplayer.core.ui.openAppPendingIntent
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.playback.data.SavedPlaybackRepository
 import com.johnchque.musicplayer.feature.playback.data.SavedQueue
@@ -60,14 +59,7 @@ class PlaybackService : MediaSessionService() {
         widgetUpdater = PlayerWidgetUpdater(this, container.applicationScope).also(player::addListener)
 
         mediaSession = MediaSession.Builder(this, player)
-            .setSessionActivity(
-                PendingIntent.getActivity(
-                    this,
-                    0,
-                    Intent(this, MainActivity::class.java),
-                    PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
-                ),
-            )
+            .setSessionActivity(openAppPendingIntent(this))
             .setCallback(SessionCallback(container.savedPlaybackRepository, container.applicationScope))
             .build()
 
