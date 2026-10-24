@@ -229,9 +229,17 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     - **Full updates only:** `updateAppWidget`, never a partial update, so the art bitmap is replaced instead of piling up. The art is decoded at 44 dp with `loadThumbnail`, and the last one is kept so play/pause doesn't decode again.
     - **Placed or redrawn by the launcher:** `onUpdate` draws the current song, or the last saved one.
     - **After an app update:** the provider also handles `MY_PACKAGE_REPLACED`. The launcher drops the app's views on update, and the system's own update broadcast was seen being skipped during a reinstall, which left a widget whose buttons did nothing.
-    - **Look:** Material You system colors (light and dark), the system widget corner radius, horizontal resizing, and the real layout as the picker preview.
+    - **Look:** no background since 2026-10-25, so the wallpaper shows through. Text and buttons are dark on light wallpapers and white on dark ones, the same choice the launcher makes for its labels (`WallpaperColors.HINT_SUPPORTS_DARK_TEXT`, checked on each update). The album art tile, horizontal resizing and the real layout as the picker preview stay.
 - [x] Buttons broadcast to the provider, which sends them to the service through a short-lived `MediaController` (on the application context: a receiver's own context can't bind to services, and using it crashed the app). If nothing is loaded, play is sent as a media button to the app, so `MediaButtonReceiver` and `onPlaybackResumption` resume the saved queue. No unstable API is used: `MediaButtonReceiver` is `@UnstableApi`, so it's reached through its manifest intent filter, not by class.
 - **Checks:** ✅ On the emulator: play, next, previous and pause from the home screen, with the app in the background, after the process was killed, and after a reinstall; no crashes, and Android allowed the foreground start from the widget tap. Dark mode and album art checked. The widget code is mostly framework calls and has no automated tests.
+
+### App icon
+**Done 2026-10-25.** A record seen from above on walnut: the background fades at 45° from the top-left, with faint grain; the record has grooves, a diagonal shine and a brass label; the tonearm is a cut through the record (the background shows through), with the needle resting mid-way across the grooves.
+- [x] Adaptive icon from vector drawables only (`drawable/ic_launcher_background.xml`, `ic_launcher_foreground.xml`), about 16 KB of XML (smaller once compiled), sharp at every size. Launchers apply their own shape (Pixel circle, Samsung rounded square) and move the two layers for depth. The record (r = 30 on the 108 grid) stays inside the 66 dp safe zone.
+- [x] Themed icons: a separate `ic_launcher_monochrome.xml` (the record's silhouette with the label ring, spindle hole and tonearm cut out), instead of relying on Android 16 QPR2's automatic theming.
+- [x] Made from one geometry with gradients and opacity only, so the design previews and the drawables match. Concepts compared on a design canvas (glass notes, then vinyl in sage, walnut and light oak).
+- **Check:** ✅ on the emulator's app drawer; lint clean. Not yet seen: the themed version on a device with themed icons on.
+- [ ] The old per-density `mipmap-*/ic_launcher*.webp` (10 files, 33 KB) are never used with minSdk 36; remove them once agreed.
 
 ### M8 – Browse by album, artist and folder
 **Partly done 2026-10-24: Artists tab.**

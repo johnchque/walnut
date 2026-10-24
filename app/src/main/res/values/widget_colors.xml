@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Home screen widget colors from the device's Material You palette (light theme). -->
 <resources>
-    <color name="widget_background">@android:color/system_neutral1_50</color>
     <color name="widget_on_background">@android:color/system_neutral1_900</color>
     <color name="widget_on_background_variant">@android:color/system_neutral2_700</color>
     <color name="widget_art_placeholder">@android:color/system_neutral2_100</color>

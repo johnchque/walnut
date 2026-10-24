@@ -3,6 +3,9 @@ package com.johnchque.musicplayer.feature.widget
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
+import android.app.WallpaperColors
+import android.app.WallpaperManager
+import android.content.res.ColorStateList
 import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Size
@@ -71,6 +74,14 @@ object PlayerWidget {
                 setTextViewText(R.id.widget_title, state.title)
                 setTextViewText(R.id.widget_artist, state.artist.orEmpty())
             }
+            // No background, so the text and icons sit on the wallpaper: match the home screen's labels.
+            val colors = WidgetColors.forWallpaper(context)
+            setTextColor(R.id.widget_title, colors.primary)
+            setTextColor(R.id.widget_artist, colors.secondary)
+            for (button in listOf(R.id.widget_previous, R.id.widget_play_pause, R.id.widget_next)) {
+                setColorStateList(button, "setImageTintList", ColorStateList.valueOf(colors.primary))
+            }
+
             // Set both ways: the launcher may reapply an update onto the views it already shows.
             if (art != null) {
                 setImageViewBitmap(R.id.widget_art, art)
@@ -97,4 +108,22 @@ object PlayerWidget {
             setOnClickPendingIntent(R.id.widget_previous, PlayerWidgetProvider.actionIntent(context, WidgetAction.Previous))
             setOnClickPendingIntent(R.id.widget_next, PlayerWidgetProvider.actionIntent(context, WidgetAction.Next))
         }
+}
+
+/**
+ * Text and icon colors for the widget, which has no background: dark on light wallpapers and
+ * white on dark ones, the same choice the launcher makes for its own labels (from the wallpaper's
+ * "supports dark text" hint). Checked on every update; a new wallpaper takes effect on the next one.
+ */
+private class WidgetColors(val primary: Int, val secondary: Int) {
+    companion object {
+        fun forWallpaper(context: Context): WidgetColors {
+            val hints = WallpaperManager.getInstance(context).getWallpaperColors(WallpaperManager.FLAG_SYSTEM)?.colorHints ?: 0
+            return if (hints and WallpaperColors.HINT_SUPPORTS_DARK_TEXT != 0) {
+                WidgetColors(context.getColor(android.R.color.system_neutral1_900), context.getColor(android.R.color.system_neutral2_700))
+            } else {
+                WidgetColors(context.getColor(android.R.color.white), context.getColor(android.R.color.system_neutral2_100))
+            }
+        }
+    }
 }

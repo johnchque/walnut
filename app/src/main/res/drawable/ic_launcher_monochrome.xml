@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Themed icons: the record's silhouette, with the label ring, spindle hole and tonearm cut out
+         (even-odd fill), kept inside the record by the clip. -->
+    <group>
+        <clip-path android:pathData="M54.0,24.0 A30.0,30.0 0 1,1 54.0,84.0 A30.0,30.0 0 1,1 54.0,24.0 Z" />
+        <path android:fillColor="#FF000000" android:fillType="evenOdd"
+            android:pathData="M54.0,24.0 A30.0,30.0 0 1,1 54.0,84.0 A30.0,30.0 0 1,1 54.0,24.0 Z M54.0,43.0 A11.0,11.0 0 1,1 54.0,65.0 A11.0,11.0 0 1,1 54.0,43.0 Z M54.0,45.0 A9.0,9.0 0 1,1 54.0,63.0 A9.0,9.0 0 1,1 54.0,45.0 Z M54.0,52.2 A1.8,1.8 0 1,1 54.0,55.8 A1.8,1.8 0 1,1 54.0,52.2 Z M80.632,23.701 L73.689,55.443 L69.835,61.223 A1.4,1.4 0 0,0 70.223,63.165 A1.4,1.4 0 0,0 72.165,62.777 L76.311,56.557 L83.368,24.299 Z" />
+    </group>
+</vector>

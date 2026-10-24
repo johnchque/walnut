@@ -1,11 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- The home screen player: like the mini-player. Filled in by PlayerWidget (RemoteViews). -->
+<!-- The home screen player: like the mini-player, on no background (the wallpaper shows through).
+     Text matches the mini-player's Material styles: title 14 sp medium (titleSmall), artist 12 sp
+     (bodySmall), in the app's font rather than the launcher's, with their letter spacing in em.
+     Filled in by PlayerWidget (RemoteViews), which also picks text colors that suit the wallpaper. -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:id="@android:id/background"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
-    android:background="@drawable/widget_background"
-    android:clipToOutline="true"
     android:gravity="center_vertical"
     android:orientation="horizontal"
     android:paddingStart="12dp"
@@ -38,7 +39,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/widget_nothing_playing"
-            android:textAppearance="@android:style/TextAppearance.DeviceDefault.Medium"
+            android:fontFamily="sans-serif-medium"
+            android:letterSpacing="0.007"
             android:textColor="@color/widget_on_background"
             android:textSize="14sp" />
 
@@ -49,6 +51,8 @@
             android:ellipsize="end"
             android:maxLines="1"
             android:text="@string/widget_tap_to_open"
+            android:fontFamily="sans-serif"
+            android:letterSpacing="0.033"
             android:textColor="@color/widget_on_background_variant"
             android:textSize="12sp" />
     </LinearLayout>
