@@ -40,6 +40,9 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +50,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.max
 import androidx.compose.ui.unit.min
@@ -55,6 +59,7 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.core.media.albumArtUri
 import com.johnchque.musicplayer.core.ui.AlbumArt
+import com.johnchque.musicplayer.core.ui.preloadAlbumArt
 import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.feature.library.domain.ArtistAlbum
 import com.johnchque.musicplayer.feature.library.domain.ArtistDetail
@@ -71,7 +76,10 @@ fun ArtistRoute(
     bottomPadding: Dp,
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
-    val detail by remember(artist) { viewModel.artistDetail(artist) }.collectAsStateWithLifecycle(initialValue = null)
+    // Starts from the in-memory library so the page is complete on its first frame; the Room
+    // flow then takes over (an identical result doesn't recompose anything).
+    val initialDetail = remember(artist) { viewModel.artistDetailNow(artist) }
+    val detail by remember(artist) { viewModel.artistDetail(artist) }.collectAsStateWithLifecycle(initialValue = initialDetail)
     val currentSongId by viewModel.currentSongId.collectAsStateWithLifecycle()
     ArtistScreen(
         detail = detail,
@@ -117,6 +125,31 @@ fun ArtistScreen(
             item(key = "album-${album.albumId}", contentType = "albumHeader") { AlbumHeader(album) }
             items(album.songs, key = { "song-${it.id}" }, contentType = { "song" }) { song ->
                 ArtistSongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song) })
+            }
+        }
+    }
+}
+
+/**
+ * Returns a function that starts loading an artist page's art (the top image and the first album
+ * cards) at the exact sizes the page draws them. Call it as the page is opened: the loads run
+ * during the slide-in, so the art is there when the page settles instead of popping in after.
+ */
+@Composable
+fun rememberArtistArtPreloader(): (ArtistDetail) -> Unit {
+    val contentResolver = LocalContext.current.contentResolver
+    val density = LocalDensity.current
+    val windowWidth = LocalWindowInfo.current.containerSize.width
+    return remember(contentResolver, density, windowWidth) {
+        { detail ->
+            val heroHeight = minOf(windowWidth, with(density) { MaxHeroHeight.roundToPx() })
+            val cardSize = with(density) { AlbumCardWidth.roundToPx() }
+            detail.albums.firstOrNull()?.let {
+                preloadAlbumArt(contentResolver, albumArtUri(it.albumId), IntSize(windowWidth, heroHeight))
+            }
+            // The first album's card reuses the (larger) top image.
+            detail.albums.drop(1).take(PRELOADED_ALBUM_CARDS).forEach {
+                preloadAlbumArt(contentResolver, albumArtUri(it.albumId), IntSize(cardSize, cardSize))
             }
         }
     }
@@ -264,6 +297,8 @@ private fun ArtistSongRow(song: Song, isCurrent: Boolean, onClick: () -> Unit) {
 internal const val ArtistListTestTag = "artist-page"
 
 private val MaxHeroHeight = 420.dp
+/** Cards visible without scrolling the album row on a typical phone. */
+private const val PRELOADED_ALBUM_CARDS = 3
 private val AlbumCardWidth = 148.dp
 private val TrackNumberWidth = 24.dp
 

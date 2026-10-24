@@ -79,6 +79,16 @@ class LibraryViewModel(
         .distinctUntilChanged()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
+    /**
+     * The artist's page built right away from the songs the library already holds in memory, so
+     * the page can draw complete on its first frame (no loading step mid-transition). Null if the
+     * library isn't loaded. [artistDetail] keeps it up to date afterwards.
+     */
+    fun artistDetailNow(artist: String?): ArtistDetail? {
+        val songs = (uiState.value as? LibraryUiState.Loaded)?.songs ?: return null
+        return artistDetail(artist, songs.filter { it.artist.equals(artist, ignoreCase = true) })
+    }
+
     /** One artist's page, grouped by album; re-emits when the library changes. */
     fun artistDetail(artist: String?): Flow<ArtistDetail> =
         repository.artistSongs(artist).map { songs -> artistDetail(artist, songs) }

@@ -47,6 +47,7 @@ fun LibraryRoute(
 ) {
     val permission = rememberAudioPermissionState()
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val preloadArtistArt = rememberArtistArtPreloader()
 
     // Re-syncing on every resume picks up new files; it's a no-op when MediaStore hasn't changed.
     LifecycleResumeEffect(permission.isGranted) {
@@ -58,7 +59,11 @@ fun LibraryRoute(
         LibraryScreen(
             uiState = uiState,
             onSongClick = viewModel::onSongClick,
-            onArtistClick = onArtistClick,
+            onArtistClick = { artist ->
+                // Start loading the page's art now, so it's ready by the end of the slide-in.
+                viewModel.artistDetailNow(artist.name)?.let(preloadArtistArt)
+                onArtistClick(artist)
+            },
             modifier = modifier,
             bottomBar = bottomBar,
         )

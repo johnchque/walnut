@@ -246,6 +246,13 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
         - **Back swipe:** the screen follows the finger toward the swiped edge and shrinks to 90%, with the previous screen coming back underneath. Cancelling springs it back.
         - The artist page now has an opaque background, so the library doesn't show through while sliding.
         - Checked on the emulator with screen recordings (opening and the back button) and a held back swipe.
+    - **Transition smoothness and cover loading** (2026-10-24, `scripts/measure-artist-transitions.sh`, 6 opens and 6 closes per run):
+        - **About one missed frame per transition remains, and it's the emulator.** It's the same with an artist that has no covers, it isn't on the UI thread in a release build, and it doesn't involve bitmap uploads. Stock Settings on the same emulator drops far more frames (15.3% janky, 99th percentile 65 ms, against our 3.7% and 17–18 ms). Check on a real device with a release build.
+        - **The page is complete on its first frame.** `LibraryViewModel.artistDetailNow` builds it from the songs the library already holds, so it doesn't start with a loading spinner; the Room flow takes over afterwards.
+        - **Covers aren't too big or slow.** MediaStore caps album thumbnails at 600 × 600 (about 1.4 MB decoded), even for a 3000 × 3000 embedded cover, and loads took 0–40 ms. There's nothing to shrink.
+        - **Cover cache:** one entry per album that remembers the largest size requested (a 600 px answer to a 1080 px request is the best MediaStore has). Loads are shared and run once per album. Cached art shows on a page's very first frame. First visit: 2 decodes for 2 albums (6 before the fix); repeat visits: 0.
+        - **Preloading:** tapping an artist starts loading the top image and the first album cards at their exact sizes (`rememberArtistArtPreloader`), without delaying navigation. On a first-ever visit the covers are there 50 ms into the 400 ms slide.
+        - **GPU upload:** `Bitmap.prepareToDraw()` after each decode starts the upload off the main thread.
     - **Checks:** ✅
         - `ArtistDetailTest` (4 unit tests): album order, track and disc order, queue order, disc number dropped from the shown track number.
         - `SongDaoTest.observeArtistSongs…`.
