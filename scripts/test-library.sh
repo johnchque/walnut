@@ -2,15 +2,19 @@
 # Creates or removes a large synthetic music library on a connected device, for measuring
 # switching speed and list performance (milestone M5 in docs/PLAN.md).
 #
-#   scripts/test-library.sh push [count]   # default 5000 songs, 30 s each
-#   scripts/test-library.sh remove
+#   scripts/test-library.sh push [count]      # default 5000 songs, 30 s each
+#   scripts/test-library.sh artists [count]   # default 300 artists, one tagged song each
+#   scripts/test-library.sh remove            # removes both
 #
-# One small untagged MP3 is encoded locally (needs ffmpeg), pushed once, and copied on the
+# push: one small untagged MP3 is encoded locally (needs ffmpeg), pushed once, and copied on the
 # device. Untagged files make MediaStore use the file name as the title, so every song is
 # distinct. Files go to /sdcard/Music/MusicPlayerLargeTest/.
+# artists: one song per artist, with names spread over A–Z and a few starting with a digit, for
+# the Artists list and its fast scroller. Files go to /sdcard/Music/MusicPlayerArtistTest/.
 set -euo pipefail
 
 DIR=/sdcard/Music/MusicPlayerLargeTest
+ARTIST_DIR=/sdcard/Music/MusicPlayerArtistTest
 SECONDS_PER_SONG=30
 
 scan() {
@@ -43,13 +47,34 @@ case "${1:-}" in
     scan
     echo "MediaStore now has $(count_songs) songs in $DIR"
     ;;
-  remove)
-    adb shell rm -rf "$DIR"
+  artists)
+    count="${2:-300}"
+    work="$(mktemp -d)"
+    trap 'rm -rf "$work"' EXIT
+    ffmpeg -loglevel error -y -f lavfi -i "sine=frequency=440:duration=$SECONDS_PER_SONG" \
+      -map_metadata -1 -ac 1 -ar 8000 -b:a 8k "$work/base.mp3"
+    words=(Amber Blue Coral Delta Echo Falcon Garnet Harbor Indigo Juniper Kestrel Lumen Meadow
+      Nova Onyx Pine Quartz River Silver Tidal Umber Velvet Willow Xenon Yonder Zephyr)
+    mkdir "$work/out"
+    for i in $(seq 1 "$count"); do
+      if [ $((i % 25)) -eq 0 ]; then name="$((i % 9 + 1))0 Band $i"; else name="${words[$((i % 26))]} Band $i"; fi
+      # Stream copy: only the tags change, so this is quick.
+      ffmpeg -loglevel error -y -i "$work/base.mp3" -c copy \
+        -metadata artist="$name" -metadata title="Song by $name" -metadata album="$name Album" \
+        "$work/out/$(printf %04d "$i").mp3"
+    done
+    adb shell mkdir -p "$ARTIST_DIR"
+    adb push "$work/out/." "$ARTIST_DIR/" >/dev/null
     scan
-    echo "Removed $DIR; MediaStore has $(count_songs) songs left there"
+    echo "Pushed $count tagged songs (one per artist) to $ARTIST_DIR"
+    ;;
+  remove)
+    adb shell rm -rf "$DIR" "$ARTIST_DIR"
+    scan
+    echo "Removed $DIR and $ARTIST_DIR; MediaStore has $(count_songs) songs left in $DIR"
     ;;
   *)
-    sed -n '2,10p' "$0"
+    sed -n '2,14p' "$0"
     exit 1
     ;;
 esac

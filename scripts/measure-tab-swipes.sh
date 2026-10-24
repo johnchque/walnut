@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Measures frame times while swiping between library tabs (Songs <-> Artists) on a connected
+# Measures frame times while swiping between library tabs (Artists <-> Songs) on a connected
 # device, using dumpsys gfxinfo. The app must be open on the library.
 #
 #   scripts/measure-tab-swipes.sh [swipes]   # default 10

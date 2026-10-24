@@ -24,10 +24,10 @@ import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 
-/** The library's pages, in swipe order. */
+/** The library's pages, in swipe order; the app opens on the first. */
 enum class LibraryPage(val titleRes: Int) {
-    Songs(R.string.library_tab_songs),
     Artists(R.string.library_tab_artists),
+    Songs(R.string.library_tab_songs),
 }
 
 /**

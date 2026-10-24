@@ -52,18 +52,14 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun pullingDownOnTheSongsRefreshes() {
-        composeRule.onNodeWithText("Beta Tone").performTouchInput { swipeDown(startY = top, endY = top + 1500f) }
-        composeRule.waitForIdle()
-
-        assertEquals(1, refreshes)
+    fun startsOnArtistsWithTheArtistsTabSelected() {
+        composeRule.onNodeWithText("2 songs · 1 album").assertIsDisplayed()
+        composeRule.onNodeWithText("Artists").assertIsSelected()
+        composeRule.onNodeWithText("Songs").assertIsNotSelected()
     }
 
     @Test
     fun tappingAnArtistOpensItWithoutPlaying() {
-        composeRule.onRoot().performTouchInput { swipeLeft() }
-        composeRule.waitForIdle()
-
         composeRule.onNodeWithText("Test Artist").performClick()
 
         assertEquals(listOf<String?>("Test Artist"), openedArtists)
@@ -71,63 +67,67 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun startsOnSongsWithTheSongsTabSelected() {
-        composeRule.onNodeWithText("Beta Tone").assertIsDisplayed()
-        composeRule.onNodeWithText("Songs").assertIsSelected()
-        composeRule.onNodeWithText("Artists").assertIsNotSelected()
+    fun pullingDownOnTheSongsRefreshes() {
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Beta Tone").performTouchInput { swipeDown(startY = top, endY = top + 1500f) }
+        composeRule.waitForIdle()
+
+        assertEquals(1, refreshes)
     }
 
     @Test
-    fun swipingLeftShowsArtistsAndRightGoesBack() {
+    fun swipingLeftShowsSongsAndRightGoesBack() {
         composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Beta Tone").assertIsDisplayed()
+        composeRule.onNodeWithText("Songs").assertIsSelected()
+
+        composeRule.onRoot().performTouchInput { swipeRight() }
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("2 songs · 1 album").assertIsDisplayed()
         composeRule.onNodeWithText("Unknown artist").assertIsDisplayed()
         composeRule.onNodeWithText("1 song").assertIsDisplayed()
         composeRule.onNodeWithText("Artists").assertIsSelected()
-
-        composeRule.onRoot().performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
-
-        composeRule.onNodeWithText("Beta Tone").assertIsDisplayed()
-        composeRule.onNodeWithText("Songs").assertIsSelected()
     }
 
     @Test
     fun currentTitleSlidesToTheLeftEdge() {
-        val songsStart = composeRule.onNodeWithText("Songs").getUnclippedBoundsInRoot().left
+        val artistsStart = composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().left
 
         composeRule.onRoot().performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
 
-        // "Artists" now sits where "Songs" was, and "Songs" has slid off the left edge.
-        val artists = composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot()
-        assertEquals(songsStart.value, artists.left.value, 1f)
-        assertTrue(composeRule.onNodeWithText("Songs").getUnclippedBoundsInRoot().right.value <= 0f)
+        // "Songs" now sits where "Artists" was, and "Artists" has slid off the left edge.
+        val songs = composeRule.onNodeWithText("Songs").getUnclippedBoundsInRoot()
+        assertEquals(artistsStart.value, songs.left.value, 1f)
+        assertTrue(composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().right.value <= 0f)
 
         composeRule.onRoot().performTouchInput { swipeRight() }
         composeRule.waitForIdle()
 
-        assertEquals(songsStart.value, composeRule.onNodeWithText("Songs").getUnclippedBoundsInRoot().left.value, 1f)
+        assertEquals(artistsStart.value, composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().left.value, 1f)
     }
 
     @Test
-    fun tappingTheVisibleArtistsTabSwitchesPage() {
-        composeRule.onNodeWithText("Artists").performClick()
+    fun tappingTheVisibleSongsTabSwitchesPage() {
+        composeRule.onNodeWithText("Songs").performClick()
         composeRule.waitForIdle()
-        composeRule.onNodeWithText("2 songs · 1 album").assertIsDisplayed()
+        composeRule.onNodeWithText("Beta Tone").assertIsDisplayed()
     }
 
     @Test
-    fun offScreenSongsTabStillWorksForAccessibility() {
+    fun offScreenArtistsTabStillWorksForAccessibility() {
         composeRule.onRoot().performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
 
         // Off-screen for touch, but TalkBack can still activate it.
-        composeRule.onNodeWithText("Songs").performSemanticsAction(SemanticsActions.OnClick)
+        composeRule.onNodeWithText("Artists").performSemanticsAction(SemanticsActions.OnClick)
         composeRule.waitForIdle()
 
-        composeRule.onNodeWithText("Beta Tone").assertIsDisplayed()
+        composeRule.onNodeWithText("2 songs · 1 album").assertIsDisplayed()
     }
 }

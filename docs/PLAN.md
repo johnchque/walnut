@@ -235,7 +235,7 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 
 ### M8 – Browse by album, artist and folder
 **Partly done 2026-10-24: Artists tab.**
-- [x] Tabs in the header ("Songs  Artists"). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
+- [x] Tabs in the header ("Artists  Songs"; the app opens on Artists since 2026-10-25, Songs is one swipe left). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
     - The current title always sits at the left edge. On Artists, the title row has slid left so "Artists" is where "Songs" was and "Songs" is off-screen. The slide and the opacity (current title opaque, others dimmed) follow the swipe, and both are read only while drawing (`LibraryTabs`).
     - An off-screen title can't be tapped; swiping is the way back. TalkBack can still activate it, since it stays in the accessibility tree.
     - The titles have tab semantics for accessibility.
@@ -292,6 +292,11 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     - **Speed:** like the artist page, it draws complete on its first frame from the in-memory library, then follows Room (`SongDao.observeAlbumSongs`). Tapping a card starts loading the cover at the top image's size, so it's sharp when the slide ends.
     - **Shared pieces:** the top image (`DetailHero`) and the song row (`TrackRow`) moved to `DetailComponents.kt`, used by both pages. `TrackOrder` (disc, track, untagged last, title) is shared by both pages' grouping.
     - **Checks:** ✅ `AlbumDetailTest` (7), `SongDaoTest.observeAlbumSongs…`, `AlbumScreenTest` (2: facts line, track order, tap and back; disc headings and per-song artists on a compilation). On the emulator: card → album page with Disc 1 and Disc 2, tapping "Tailwind" played it, Next went to the disc 2 track and then stopped at the album's end, and back returned to the artist page.
+- [x] **Fast scroller on the Artists list** (2026-10-25): a thin handle on the right edge that appears while the list scrolls and fades 1.5 s after it stops. Dragging it jumps through the list in proportion; the bottom of the track always lands on the true end, since the list's height is an estimate. No letter bubble (decided against).
+    - Built on Compose Foundation's stable `LazyListState.scrollIndicatorState` (added in 1.10) and `requestScrollToItem`; no library and no opt-in. Positions are read only while laying out and drawing, so scrolling doesn't recompose.
+    - The handle's 48 × 64 dp touch area claims itself from the system back gesture (`systemGestureExclusion`), which shares the right edge, and only while it's shown. Hidden, touches there scroll the list as usual. Lists shorter than three screens get no handle.
+    - Reusable: `core/ui/FastScrollbar.kt`; the Songs list can take it next.
+    - **Checks:** ✅ on the emulator with 300 tagged artists (`scripts/test-library.sh artists`): the handle appears on scroll and hides after; dragging halfway lands mid-alphabet; dragging to the bottom shows the last artist. All 46 instrumented tests pass (the `LibraryScreenTest` cases were flipped for Artists first). Not checked: a real swipe-back from the edge next to the handle (adb-injected touches skip system gestures).
 - [ ] The artist page still lists a second disc's tracks with no "Disc 2" label (the album page has them).
 - [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v2 → v3). Track number and year are already in the cache since v2.
 - **Check (remaining):** DAO tests for folder grouping and a migration test for the next schema change (the album query above needed none).

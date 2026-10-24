@@ -32,9 +32,9 @@ import kotlin.math.abs
 import kotlin.math.floor
 
 /**
- * The library's header: one title per page, side by side ("Songs  Artists"). The current page's
- * title always sits at the left edge: on Artists the row has slid left so "Artists" is where
- * "Songs" was, with "Songs" off-screen. While swiping, the slide and the opacity (current title
+ * The library's header: one title per page, side by side ("Artists  Songs"). The current page's
+ * title always sits at the left edge: on Songs the row has slid left so "Songs" is where
+ * "Artists" was, with "Artists" off-screen. While swiping, the slide and the opacity (current title
  * opaque, others dimmed) follow the finger. The pager position is read only while drawing, so
  * swiping doesn't recompose the header. Tapping a title scrolls to its page.
  */
