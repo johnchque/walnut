@@ -65,6 +65,40 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `rescan with no changes writes nothing`() = runTest {
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+        repository.sync()
+        val writesAfterFirstSync = dao.writes
+
+        val result = repository.sync(force = true)
+
+        assertEquals(SyncResult.Scanned(added = 0, updated = 0, removed = 0), result)
+        assertEquals(writesAfterFirstSync, dao.writes)
+    }
+
+    @Test
+    fun `forced sync rescans even with an unchanged fingerprint`() = runTest {
+        scanner.songs = listOf(song(1, "One"))
+        repository.sync()
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+
+        assertEquals(SyncResult.Skipped, repository.sync())
+        assertEquals(SyncResult.Scanned(added = 1, updated = 0, removed = 0), repository.sync(force = true))
+        assertEquals(listOf(1L, 2L), repository.songs.first().map { it.id })
+    }
+
+    @Test
+    fun `sync reports added, updated and removed songs`() = runTest {
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+        repository.sync()
+
+        scanner.fingerprint = "v2"
+        scanner.songs = listOf(song(1, "One (remastered)"), song(3, "Three"))
+
+        assertEquals(SyncResult.Scanned(added = 1, updated = 1, removed = 1), repository.sync())
+    }
+
+    @Test
     fun `failed scan does not record the fingerprint`() = runTest {
         scanner.failure = IllegalStateException("boom")
 
@@ -81,7 +115,7 @@ class LibraryRepositoryTest {
         var failure: Throwable? = null
         var scanCount = 0
 
-        override fun fingerprint() = fingerprint
+        override suspend fun fingerprint() = fingerprint
 
         override suspend fun scan(): List<Song> {
             scanCount++
@@ -90,7 +124,7 @@ class LibraryRepositoryTest {
         }
     }
 
-    /** In-memory DAO; [replaceAll] uses the real default implementation from [SongDao]. */
+    /** In-memory DAO; [applyChanges] uses the real default implementation from [SongDao]. Counts writes. */
     private class FakeSongDao : SongDao {
         private val rows = MutableStateFlow<Map<Long, SongEntity>>(emptyMap())
 
@@ -107,13 +141,17 @@ class LibraryRepositoryTest {
             songs.values.filter { it.artist.equals(artist, ignoreCase = true) }
         }
 
-        override suspend fun getAllIds() = rows.value.keys.toList()
+        var writes = 0
+
+        override suspend fun getAll() = rows.value.values.toList()
 
         override suspend fun upsertAll(songs: List<SongEntity>) {
+            writes++
             rows.value += songs.associateBy { it.id }
         }
 
         override suspend fun deleteByIds(ids: List<Long>) {
+            writes++
             rows.value -= ids.toSet()
         }
     }

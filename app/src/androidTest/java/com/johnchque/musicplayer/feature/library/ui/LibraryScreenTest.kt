@@ -11,6 +11,7 @@ import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -31,6 +32,7 @@ class LibraryScreenTest {
 
     private val openedArtists = mutableListOf<String?>()
     private val playedSongs = mutableListOf<String>()
+    private var refreshes = 0
 
     private val state = LibraryUiState.Loaded(
         songs = listOf(Song(1, "Beta Tone", "Test Artist", "Test Album", 1, 95_000)),
@@ -40,8 +42,21 @@ class LibraryScreenTest {
     @Before
     fun setUp() {
         composeRule.setContent {
-            LibraryScreen(uiState = state, onSongClick = { playedSongs += it.title }, onArtistClick = { openedArtists += it.name })
+            LibraryScreen(
+                uiState = state,
+                onSongClick = { playedSongs += it.title },
+                onArtistClick = { openedArtists += it.name },
+                onRefresh = { refreshes++ },
+            )
         }
+    }
+
+    @Test
+    fun pullingDownOnTheSongsRefreshes() {
+        composeRule.onNodeWithText("Beta Tone").performTouchInput { swipeDown(startY = top, endY = top + 1500f) }
+        composeRule.waitForIdle()
+
+        assertEquals(1, refreshes)
     }
 
     @Test

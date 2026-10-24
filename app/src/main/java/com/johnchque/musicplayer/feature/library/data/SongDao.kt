@@ -46,8 +46,8 @@ interface SongDao {
     )
     fun observeArtistSongs(artist: String?): Flow<List<SongEntity>>
 
-    @Query("SELECT id FROM songs")
-    suspend fun getAllIds(): List<Long>
+    @Query("SELECT * FROM songs")
+    suspend fun getAll(): List<SongEntity>
 
     @Upsert
     suspend fun upsertAll(songs: List<SongEntity>)
@@ -55,11 +55,13 @@ interface SongDao {
     @Query("DELETE FROM songs WHERE id IN (:ids)")
     suspend fun deleteByIds(ids: List<Long>)
 
-    /** Makes the table match [songs] exactly: inserts or updates them all and deletes the rest. */
+    /**
+     * Applies a sync's changes in one transaction (so observers see one consistent update).
+     * Writes nothing when there are no changes, so Room doesn't notify observers at all.
+     */
     @Transaction
-    suspend fun replaceAll(songs: List<SongEntity>) {
-        upsertAll(songs)
-        val keep = songs.mapTo(HashSet(songs.size)) { it.id }
-        getAllIds().filterNot { it in keep }.chunked(DELETE_CHUNK_SIZE).forEach { deleteByIds(it) }
+    suspend fun applyChanges(changes: LibraryChanges) {
+        if (changes.upserts.isNotEmpty()) upsertAll(changes.upserts)
+        changes.deletedIds.chunked(DELETE_CHUNK_SIZE).forEach { deleteByIds(it) }
     }
 }

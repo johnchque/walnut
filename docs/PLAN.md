@@ -265,6 +265,26 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v2 → v3). Track number and year are already in the cache since v2.
 - **Check (remaining):** DAO tests for album and folder grouping, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
 
+#### M2 follow-up – cheap automatic sync, plus pull-to-refresh (2026-10-24)
+The old fingerprint used MediaStore's volume-wide generation, which moves on **any** media change. On the emulator, adding one photo moved it (73707 → 73722) while the music files' highest generation stayed at 73671, so every photo or screenshot triggered a full rescan and rewrote every row.
+- **Audio-only fingerprint** (`MediaStoreScanner.fingerprint`, now `suspend` and off the main thread): per external volume, the highest `generation_modified` among music files plus their count (deletions don't move the generation), with MediaStore's version and the schema tag.
+- **Write only what changed:** `libraryChanges` compares the cache with the scan, and `SongDao.applyChanges` writes only the rows that differ, in one transaction. With no changes nothing is written, so Room doesn't re-query and the lists don't rebuild.
+- **Pull-to-refresh on the Songs page** (Material 3 `PullToRefreshBox`, stable) forces a rescan regardless of the fingerprint. The empty library is scrollable so the pull still works there.
+- **Logging:** debug builds log each outcome under the `LibrarySync` tag, for example `Sync: Skipped in 20 ms`.
+- **Checks:** ✅
+    - `LibraryChangesTest` (2) and `LibraryRepositoryTest` (+3: a rescan with no changes writes nothing, a forced sync rescans, the counts are right).
+    - `SongDaoTest.applyChanges…` (2, including 2,500 deletes in chunks).
+    - `LibraryScreenTest` (pulling down refreshes).
+    - On the emulator:
+
+    | Case | Result |
+    |---|---|
+    | Resume, nothing changed | skipped (20 ms) |
+    | Photo added | skipped (31 ms) |
+    | Song added | added 1 (52 ms) |
+    | Song deleted | removed 1 (7 ms) |
+    | Pull-to-refresh | scanned, nothing written (4 ms) |
+
 ### M9 – Artwork and search
 **Partly done 2026-10-24: album art in the mini-player and Now Playing only** (scope set by you; no list art, no albums/artists work, no search yet).
 - [x] `AlbumArt` (`feature/playback/ui/AlbumArt.kt`) loads the album's art with the platform's `ContentResolver.loadThumbnail(albumUri, size, signal)` at the size it's laid out at. MediaStore generates and caches the thumbnail from the art embedded in the files.

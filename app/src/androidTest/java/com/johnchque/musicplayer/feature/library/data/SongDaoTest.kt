@@ -36,10 +36,10 @@ class SongDaoTest {
     }
 
     @Test
-    fun replaceAll_updatesAddsAndDeletes() = runTest {
+    fun applyChanges_upsertsAndDeletes() = runTest {
         dao.upsertAll(listOf(song(1, "One"), song(2, "Two")))
 
-        dao.replaceAll(listOf(song(1, "One (remastered)"), song(3, "Three")))
+        dao.applyChanges(libraryChanges(cached = dao.getAll(), scanned = listOf(song(1, "One (remastered)"), song(3, "Three"))))
 
         assertEquals(
             listOf(1L to "One (remastered)", 3L to "Three"),
@@ -48,12 +48,12 @@ class SongDaoTest {
     }
 
     @Test
-    fun replaceAll_deletesMoreRowsThanTheVariableLimit() = runTest {
+    fun applyChanges_deletesMoreRowsThanTheVariableLimit() = runTest {
         dao.upsertAll((1L..2_500L).map { song(it, "Song $it") })
 
-        dao.replaceAll(listOf(song(7, "Kept")))
+        dao.applyChanges(libraryChanges(cached = dao.getAll(), scanned = listOf(song(7, "Song 7"))))
 
-        assertEquals(listOf(7L), dao.getAllIds())
+        assertEquals(listOf(7L), dao.getAll().map { it.id })
     }
 
     @Test

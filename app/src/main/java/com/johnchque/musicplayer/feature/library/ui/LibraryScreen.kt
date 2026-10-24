@@ -4,12 +4,17 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.pager.HorizontalPager
 import androidx.compose.foundation.pager.PagerState
 import androidx.compose.foundation.pager.rememberPagerState
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
+import androidx.compose.material3.pulltorefresh.PullToRefreshDefaults
+import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -35,6 +40,8 @@ fun LibraryScreen(
     onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
     onArtistClick: (Artist) -> Unit = {},
+    isRefreshing: Boolean = false,
+    onRefresh: () -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     pagerState: PagerState = rememberPagerState { LibraryPage.entries.size },
 ) {
@@ -42,6 +49,7 @@ fun LibraryScreen(
     val songListState = rememberLazyListState()
     val artistListState = rememberLazyListState()
     val titles = LibraryPage.entries.map { stringResource(it.titleRes) }
+    val refreshState = rememberPullToRefreshState()
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -62,13 +70,28 @@ fun LibraryScreen(
                 key = { LibraryPage.entries[it] },
             ) { page ->
                 when (LibraryPage.entries[page]) {
-                    LibraryPage.Songs -> SongList(
-                        songs = uiState.songs,
-                        currentSongId = uiState.currentSongId,
-                        onSongClick = onSongClick,
-                        listState = songListState,
-                        contentPadding = innerPadding,
-                    )
+                    // Pulling down on the songs rescans the library on demand.
+                    LibraryPage.Songs -> PullToRefreshBox(
+                        isRefreshing = isRefreshing,
+                        onRefresh = onRefresh,
+                        state = refreshState,
+                        indicator = {
+                            PullToRefreshDefaults.Indicator(
+                                state = refreshState,
+                                isRefreshing = isRefreshing,
+                                // Below the header, which the list scrolls under.
+                                modifier = Modifier.align(Alignment.TopCenter).padding(top = innerPadding.calculateTopPadding()),
+                            )
+                        },
+                    ) {
+                        SongList(
+                            songs = uiState.songs,
+                            currentSongId = uiState.currentSongId,
+                            onSongClick = onSongClick,
+                            listState = songListState,
+                            contentPadding = innerPadding,
+                        )
+                    }
                     LibraryPage.Artists -> ArtistList(
                         artists = uiState.artists,
                         onArtistClick = onArtistClick,
@@ -83,7 +106,11 @@ fun LibraryScreen(
 
 @Composable
 internal fun EmptyLibrary(contentPadding: PaddingValues, modifier: Modifier = Modifier) {
-    Box(modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
+    // Scrollable so pull-to-refresh still works on an empty library.
+    Box(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(contentPadding),
+        contentAlignment = Alignment.Center,
+    ) {
         Text(stringResource(R.string.library_empty))
     }
 }

@@ -1,6 +1,9 @@
 package com.johnchque.musicplayer.feature.library.data
 
+import android.content.ContentResolver
 import android.content.Context
+import android.net.Uri
+import android.os.Bundle
 import android.provider.MediaStore
 import com.johnchque.musicplayer.feature.library.domain.Song
 import kotlinx.coroutines.Dispatchers
@@ -10,21 +13,41 @@ import kotlinx.coroutines.withContext
 class MediaStoreScanner(private val context: Context) : LibraryScanner {
 
     /**
-     * MediaStore's version (per app since Android 16, so only compared for equality) plus the
-     * generation of each external volume. Any media change on any volume moves the generation.
+     * Changes only when music changes: per external volume, the highest `generation_modified`
+     * among music files (moves on any add or edit) and their count (catches deletions, which
+     * don't move the generation). Photos, videos and downloads don't affect it, unlike the
+     * volume-wide `MediaStore.getGeneration`. Also includes MediaStore's version (per app since
+     * Android 16, so only compared for equality) and [CACHE_SCHEMA]. Two small queries per volume.
      */
-    override fun fingerprint(): String {
-        val generations = MediaStore.getExternalVolumeNames(context).sorted()
-            .joinToString(",") { volume -> "$volume:${MediaStore.getGeneration(context, volume)}" }
-        return "$CACHE_SCHEMA|${MediaStore.getVersion(context)}|$generations"
+    override suspend fun fingerprint(): String = withContext(Dispatchers.IO) {
+        val volumes = MediaStore.getExternalVolumeNames(context).sorted().joinToString(",") { volume ->
+            val uri = MediaStore.Audio.Media.getContentUri(volume)
+            "$volume:${latestMusicGeneration(uri)}:${musicCount(uri)}"
+        }
+        "$CACHE_SCHEMA|${MediaStore.getVersion(context)}|$volumes"
     }
+
+    private fun latestMusicGeneration(uri: Uri): Long {
+        val args = Bundle().apply {
+            putString(ContentResolver.QUERY_ARG_SQL_SELECTION, MUSIC_SELECTION)
+            putStringArray(ContentResolver.QUERY_ARG_SORT_COLUMNS, arrayOf(MediaStore.MediaColumns.GENERATION_MODIFIED))
+            putInt(ContentResolver.QUERY_ARG_SORT_DIRECTION, ContentResolver.QUERY_SORT_DIRECTION_DESCENDING)
+            putInt(ContentResolver.QUERY_ARG_LIMIT, 1)
+        }
+        return context.contentResolver.query(uri, arrayOf(MediaStore.MediaColumns.GENERATION_MODIFIED), args, null)
+            ?.use { if (it.moveToFirst()) it.getLong(0) else 0L } ?: 0L
+    }
+
+    private fun musicCount(uri: Uri): Int =
+        context.contentResolver.query(uri, arrayOf(MediaStore.Audio.Media._ID), MUSIC_SELECTION, null, null)
+            ?.use { it.count } ?: 0
 
     override suspend fun scan(): List<Song> = withContext(Dispatchers.IO) {
         val songs = mutableListOf<Song>()
         context.contentResolver.query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI,
             PROJECTION,
-            "${MediaStore.Audio.Media.IS_MUSIC} != 0",
+            MUSIC_SELECTION,
             null,
             null,
         )?.use { cursor ->
@@ -72,5 +95,7 @@ class MediaStoreScanner(private val context: Context) : LibraryScanner {
          * even if MediaStore itself hasn't changed. "s2" = track number and year (schema v2).
          */
         const val CACHE_SCHEMA = "s2"
+
+        const val MUSIC_SELECTION = "${MediaStore.Audio.Media.IS_MUSIC} != 0"
     }
 }

@@ -27,13 +27,25 @@ class LibraryRepository(
     }
 
     /**
-     * Brings the cache in line with MediaStore. Skips the scan when MediaStore's fingerprint
-     * hasn't changed since the last successful sync, so calling this on every resume is cheap.
+     * Brings the cache in line with MediaStore, writing only the rows that changed. Skips the
+     * scan when the music fingerprint hasn't changed since the last successful sync, so calling
+     * this on every resume is cheap; [force] rescans anyway (pull-to-refresh).
      */
-    suspend fun sync() = syncMutex.withLock {
+    suspend fun sync(force: Boolean = false): SyncResult = syncMutex.withLock {
         val fingerprint = scanner.fingerprint()
-        if (fingerprint == syncState.lastFingerprint) return@withLock
-        songDao.replaceAll(scanner.scan().map { it.toEntity() })
+        if (!force && fingerprint == syncState.lastFingerprint) return@withLock SyncResult.Skipped
+        val changes = libraryChanges(cached = songDao.getAll(), scanned = scanner.scan().map { it.toEntity() })
+        if (!changes.isEmpty) songDao.applyChanges(changes)
         syncState.lastFingerprint = fingerprint
+        SyncResult.Scanned(added = changes.added, updated = changes.updated, removed = changes.deletedIds.size)
     }
+}
+
+/** The outcome of [LibraryRepository.sync]. */
+sealed interface SyncResult {
+    /** The music fingerprint was unchanged, so nothing was scanned. */
+    data object Skipped : SyncResult
+
+    /** MediaStore was scanned; these counts were written to the cache (all zero = nothing written). */
+    data class Scanned(val added: Int, val updated: Int, val removed: Int) : SyncResult
 }

@@ -1,5 +1,7 @@
 package com.johnchque.musicplayer.feature.library.ui
 
+import android.os.SystemClock
+import android.util.Log
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
@@ -7,6 +9,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.library.data.LibraryRepository
+import com.johnchque.musicplayer.feature.library.data.SyncResult
 import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.ArtistDetail
 import com.johnchque.musicplayer.feature.library.domain.artistDetail
@@ -17,6 +20,7 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -54,16 +58,44 @@ class LibraryViewModel(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState.Loading)
 
-    /** Syncs the cache with MediaStore; call after the audio permission is granted and on resume. */
+    private val _isRefreshing = MutableStateFlow(false)
+
+    /** True while a pull-to-refresh rescan runs. */
+    val isRefreshing: StateFlow<Boolean> = _isRefreshing.asStateFlow()
+
+    /**
+     * Syncs the cache with MediaStore; call after the audio permission is granted and on resume.
+     * Cheap when no music changed (a fingerprint check, no scan, no writes).
+     */
     fun sync() {
         if (syncJob?.isActive == true) return
         syncJob = viewModelScope.launch {
             try {
-                repository.sync()
+                val start = SystemClock.elapsedRealtime()
+                logSync(repository.sync(), forced = false, start)
             } finally {
                 firstSyncDone.value = true
             }
         }
+    }
+
+    /** Rescans MediaStore even if the fingerprint says nothing changed (pull-to-refresh). */
+    fun refresh() {
+        if (_isRefreshing.value) return
+        _isRefreshing.value = true
+        viewModelScope.launch {
+            try {
+                val start = SystemClock.elapsedRealtime()
+                logSync(repository.sync(force = true), forced = true, start)
+            } finally {
+                _isRefreshing.value = false
+                firstSyncDone.value = true
+            }
+        }
+    }
+
+    private fun logSync(result: SyncResult, forced: Boolean, startMs: Long) {
+        Log.d(TAG, "${if (forced) "Refresh" else "Sync"}: $result in ${SystemClock.elapsedRealtime() - startMs} ms")
     }
 
     /** Plays the whole list as the queue, starting at [song]. */
@@ -100,6 +132,8 @@ class LibraryViewModel(
     }
 
     companion object {
+        private const val TAG = "LibrarySync"
+
         val Factory = viewModelFactory {
             initializer {
                 val container = (this[APPLICATION_KEY] as MusicPlayerApp).container
