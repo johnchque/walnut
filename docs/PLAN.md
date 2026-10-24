@@ -203,11 +203,23 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - **Tests:** they now use the `junit4.v2` compose rules (the v1 ones are deprecated). One instrumented run had a one-off "activity destroyed" failure; three reruns passed.
 
 ### M7 – Remember the queue, resume playback
-- [ ] Save the queue (song IDs), the current index and the position in Room, on pause, on track change and periodically while playing.
-- [ ] Restore them when the service starts, so the mini-player shows the last song after a restart.
-- [ ] Playback resumption: declare `MediaButtonReceiver` and implement `onPlaybackResumption`, so Bluetooth headphones and the system media controls can resume after the app was killed.
-- [ ] Remove songs from the restored queue if they no longer exist.
-- **Check:** after `adb shell am kill`, relaunching shows the same song and position. After a kill, `cmd media_session dispatch play` resumes playback. A DAO test covers saving and restoring the queue.
+**Done 2026-10-24.**
+- [x] Save the queue (song IDs), the current index, the position, shuffle and repeat in Room (schema v3: `queue_items` and a single-row `playback_state`, added by `AutoMigration(2, 3)`). `PlaybackStateSaver`, a player listener in the service, saves:
+    - **The queue:** 1 s after it settles, since a new queue arrives in steps since M5.
+    - **Position and state:** on song change, pause, seek, and shuffle or repeat changes.
+    - **While playing:** every 15 s, plus once when the service stops.
+    - **Where:** writes run in `AppContainer.applicationScope`, so the last save isn't cut off. An empty player never overwrites a saved queue.
+- [x] Restore when the service starts. The saved queue is loaded **without preparing**: the mini-player shows the last song and position, nothing plays and no notification is posted until you press play. It's skipped if something was loaded meanwhile.
+- [x] Playback resumption: the manifest declares `MediaButtonReceiver`, and `onPlaybackResumption` returns the saved queue (and restores shuffle and repeat). Media buttons and Bluetooth can resume after the app was killed. The system's post-reboot resume card would need a `MediaLibraryService`, which we don't have.
+- [x] Remove songs from the restored queue if they no longer exist. The restore joins the saved IDs with the song cache. If the current song was deleted, it resumes the next remaining one from the start.
+- **Check:** ✅
+    - `RestoredQueueTest` (5 unit tests).
+    - `SavedPlaybackDaoTest` (3: order kept, deleted songs dropped, re-saving replaces, nothing saved).
+    - `MigrationTest` 2 → 3.
+    - On the emulator:
+        - After a force-stop, the relaunch shows "Beta Tone" paused at 7,743 ms with no notification; play resumes there and next continues the restored queue.
+        - With the service stopped (swiped away while paused) and the process killed, `cmd media_session dispatch play` started the app through `MediaButtonReceiver` and resumed "Blue Song" at its saved position.
+        - If the process is killed while the service is still started, Android restarts it, and the restore-on-start path covers that.
 
 ### M8 – Browse by album, artist and folder
 **Partly done 2026-10-24: Artists tab.**
@@ -316,6 +328,7 @@ Playlists, equalizer, tag editing, sleep timer, lyrics, Android Auto, `DefaultPr
 2. Hand-written dependency container instead of Hilt for v1: **yes** (decided 2026-10-23).
 3. Stable APIs only, with no `@OptIn` for experimental or unstable markers (decided 2026-10-24). The library's Material 3 `TopAppBar` (`@ExperimentalMaterial3Api`) was replaced by `core/ui/ScreenHeader`; the project has no opt-ins left.
 4. **One exception:** the player sheet uses Material 3's `BottomSheetScaffold` (`@ExperimentalMaterial3Api`), for a native Material feel (decided 2026-10-24). The opt-in is a file-level `@OptIn` in `feature/playback/ui/PlayerSheet.kt` only, so a Material update needs fixing in one place. It replaced the custom `AnchoredDraggable` panel from M6.
+5. **Second exception:** playback resumption uses Media3's `MediaSession.Callback.onPlaybackResumption` and `MediaItemsWithStartPosition` (`@UnstableApi`), approved 2026-10-24 under the "commonly used" rule: Google's Media3 session demo and Gramophone implement it, and the Media3 guide offers no other way. The opt-in is on that one method in `PlaybackService.kt`.
 
 ## Sources
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)

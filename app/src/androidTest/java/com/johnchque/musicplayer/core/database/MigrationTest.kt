@@ -34,6 +34,21 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate2To3_keepsSongsAndAddsSavedPlaybackTables() {
+        helper.createDatabase(DB, 2).use { db ->
+            db.execSQL(
+                "INSERT INTO songs (id, title, artist, album, albumId, durationMs, trackNumber, year) VALUES (7, 'Kept', 'Band', 'Album', 3, 1000, 1, 2020)",
+            )
+        }
+
+        helper.runMigrationsAndValidate(DB, 3, true).use { db ->
+            db.query("SELECT COUNT(*) FROM songs").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM queue_items").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM playback_state").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test"
     }
