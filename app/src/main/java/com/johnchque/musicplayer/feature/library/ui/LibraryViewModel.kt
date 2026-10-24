@@ -7,6 +7,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.library.data.LibraryRepository
+import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
 import kotlinx.coroutines.Job
@@ -19,7 +20,11 @@ import kotlinx.coroutines.launch
 
 sealed interface LibraryUiState {
     data object Loading : LibraryUiState
-    data class Loaded(val songs: List<Song>, val currentSongId: Long? = null) : LibraryUiState
+    data class Loaded(
+        val songs: List<Song>,
+        val artists: List<Artist> = emptyList(),
+        val currentSongId: Long? = null,
+    ) : LibraryUiState
 }
 
 class LibraryViewModel(
@@ -33,10 +38,15 @@ class LibraryViewModel(
     /** Shows the cached list right away; only an empty cache waits for the first sync. */
     val uiState: StateFlow<LibraryUiState> = combine(
         repository.songs,
+        repository.artists,
         firstSyncDone,
         playerConnection.nowPlaying,
-    ) { songs, synced, nowPlaying ->
-        if (songs.isEmpty() && !synced) LibraryUiState.Loading else LibraryUiState.Loaded(songs, nowPlaying.songId)
+    ) { songs, artists, synced, nowPlaying ->
+        if (songs.isEmpty() && !synced) {
+            LibraryUiState.Loading
+        } else {
+            LibraryUiState.Loaded(songs, artists, nowPlaying.songId)
+        }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), LibraryUiState.Loading)
 
     /** Syncs the cache with MediaStore; call after the audio permission is granted and on resume. */

@@ -1,6 +1,15 @@
 <resources>
     <string name="app_name">Music Player</string>
-    <string name="library_title">Songs</string>
+    <string name="library_tab_songs">Songs</string>
+    <string name="library_tab_artists">Artists</string>
+    <plurals name="artist_song_count">
+        <item quantity="one">%d song</item>
+        <item quantity="other">%d songs</item>
+    </plurals>
+    <plurals name="artist_album_count">
+        <item quantity="one">%d album</item>
+        <item quantity="other">%d albums</item>
+    </plurals>
     <string name="library_empty">No music found on this device.</string>
     <string name="unknown_artist">Unknown artist</string>
     <string name="permission_rationale">Music Player needs access to your audio files to list and play your music.</string>

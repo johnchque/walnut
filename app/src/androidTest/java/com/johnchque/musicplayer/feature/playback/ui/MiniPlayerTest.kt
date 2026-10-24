@@ -5,6 +5,9 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import org.junit.Assert.assertEquals
@@ -57,6 +60,16 @@ class MiniPlayerTest {
         composeRule.onNodeWithText("Beta Tone").performClick()
 
         assertEquals(listOf("open"), clicks)
+    }
+
+    @Test
+    fun swipingSidewaysDoesNotOpenNowPlaying() {
+        show(NowPlaying(songId = 1, title = "Beta Tone"))
+
+        composeRule.onNodeWithText("Beta Tone").performTouchInput { swipeRight(startX = left + 10f, endX = right - 10f) }
+        composeRule.onNodeWithText("Beta Tone").performTouchInput { swipeLeft(startX = right - 10f, endX = left + 10f) }
+
+        assertEquals(emptyList<String>(), clicks)
     }
 
     @Test

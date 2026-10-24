@@ -179,7 +179,7 @@ How it's built (`feature/playback/ui/PlayerSheet.kt`, `AppRoot.kt`):
 
 #### M6 follow-up – Material bottom sheet (2026-10-24)
 The custom panel was replaced with Material 3's `BottomSheetScaffold` (decision 4).
-- `PlayerSheetScaffold` wraps it. Collapsed, it shows only the mini-player above the navigation bar. There's no drag handle (`sheetDragHandle = null`): the mini-player is the part you drag or tap. Open, it stops just below the status bar, with Material's rounded corners. It spans the full width (`sheetMaxWidth = Dp.Unspecified`; the default caps sheets at 640 dp) and can't be dragged before anything plays.
+- `PlayerSheetScaffold` wraps it. Collapsed, it shows only the mini-player above the navigation bar. There's no drag handle (`sheetDragHandle = null`): the mini-player is the part you drag or tap. Open, it stops just below the status bar. Its corners are square (`sheetShape = RectangleShape`), so the mini-player sits flush like a bottom bar. It spans the full width (`sheetMaxWidth = Dp.Unspecified`; the default caps sheets at 640 dp) and can't be dragged before anything plays.
 - **Kept from M6:**
     - The mini-player/Now Playing fade, read while drawing.
     - Now Playing only exists while the sheet is at least partly open.
@@ -210,10 +210,31 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - **Check:** after `adb shell am kill`, relaunching shows the same song and position. After a kill, `cmd media_session dispatch play` resumes playback. A DAO test covers saving and restoring the queue.
 
 ### M8 – Browse by album, artist and folder
-- [ ] Add album artist, track number, year and folder (`RELATIVE_PATH`) to the cache. This is the first schema change, so add a Room migration (v1 → v2) with a migration test.
-- [ ] Tabs for Songs, Albums, Artists and Folders, like BlackPlayer.
-- [ ] Album pages play in track order. Artist and folder pages play their songs as the queue.
-- **Check:** DAO tests for the grouping queries, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
+**Partly done 2026-10-24: Artists tab.**
+- [x] Tabs in the header ("Songs  Artists"). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
+    - The current title always sits at the left edge. On Artists, the title row has slid left so "Artists" is where "Songs" was and "Songs" is off-screen. The slide and the opacity (current title opaque, others dimmed) follow the swipe, and both are read only while drawing (`LibraryTabs`).
+    - An off-screen title can't be tapped; swiping is the way back. TalkBack can still activate it, since it stays in the accessibility tree.
+    - The titles have tab semantics for accessibility.
+    - Each list keeps its scroll position across switches: the list states are hoisted out of the pager.
+    - The neighboring page stays built (`beyondViewportPageCount = 1`), so a swipe doesn't have to build a whole list as it starts. See the swipe measurements below.
+- [x] Artists list: plain rows with the name and "N songs · M albums".
+    - It comes from a Room `GROUP BY artist COLLATE NOCASE` on the existing cache (`SongDao.observeArtists`), so there's no schema change or migration.
+    - Songs without an artist are grouped as "Unknown artist" at the end.
+- [x] The mini-player isn't part of the pager, so swiping on it never switches tabs. It also claims horizontal drags so a sideways swipe isn't taken as a tap that opens Now Playing; that bug was found on the emulator, and `MiniPlayerTest` now covers it (the test fails without the fix).
+- **Checks:** ✅ `SongDaoTest.observeArtists…` (grouping ignoring case, counts, unknown last), `LibraryRepositoryTest` (artists mapping), `LibraryScreenTest` (5: starts on Songs, swipe left/right, current title at the left edge, tap the visible tab, accessibility on the off-screen tab), `MiniPlayerTest` (sideways swipe). On the emulator: swiping on the list switches tabs, sideways swipes on the mini-player do nothing, and tapping it opens Now Playing.
+- **Swipe performance** (2026-10-24, emulator, 5,000-song library, 10 swipes per run with `scripts/measure-tab-swipes.sh`, two runs each):
+
+    | Build | Janky frames | 99th percentile | Frames slow on the UI thread |
+    |---|---|---|---|
+    | Debug, as first built | 4.6–5.5% | 34–53 ms | 8–10 |
+    | Release (R8), as first built | 3.0% | 18–24 ms | 5–6 |
+    | Debug + `beyondViewportPageCount = 1` | 2.9–3.6% | 18–22 ms | 0–3 |
+    | Release (R8) + `beyondViewportPageCount = 1` | 2.6–2.8% | 18 ms | 0 |
+
+    The slowness noticed earlier was partly the debug build (Compose isn't optimized without R8) and partly the Artists page being rebuilt at the start of every swipe. About one missed frame per swipe remains, with no slow UI-thread frames, which points at the emulator's software rendering rather than the app. Confirm on a real device. Splitting the library state into separate flows was planned but skipped, since the UI thread is no longer the bottleneck.
+- [ ] Tapping an artist (play their songs, or open an artist page) isn't decided yet.
+- [ ] Albums and Folders tabs; album artist, track number, year and folder in the cache (the Room v1 → v2 migration with a test).
+- **Check (remaining):** DAO tests for album and folder grouping, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
 
 ### M9 – Artwork and search
 **Partly done 2026-10-24: album art in the mini-player and Now Playing only** (scope set by you; no list art, no albums/artists work, no search yet).
@@ -231,6 +252,7 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - [ ] Search across songs, albums and artists from the cached library (Material 3's `SearchBar` is experimental; the stable `TextField` can be used instead).
 
 ### M10 – Release build and performance
+> 2026-10-24: a release build with R8 was built temporarily, signed with the debug key, installed and run on the emulator for the swipe measurements in M8. It started, synced 5,000 songs and played with no crashes, and the APK was 3.5 MB. `optimization.enable` is still `false` in the repo.
 - [ ] Turn on R8 for release builds. It's off now (`optimization.enable = false`).
 - [ ] Measure cold-start time and the M5 switching times on the release build, against the M5 budget.
 - [ ] Baseline Profile for startup and list scrolling. This normally needs a separate `:baselineprofile` module, which conflicts with the single-module rule, so decide before starting.

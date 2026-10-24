@@ -2,7 +2,6 @@ package com.johnchque.musicplayer.feature.library.ui
 
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
@@ -10,9 +9,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.Button
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -53,21 +52,20 @@ fun LibraryRoute(
         onPauseOrDispose {}
     }
 
-    Scaffold(
-        modifier = modifier.fillMaxSize(),
-        topBar = { ScreenHeader(stringResource(R.string.library_title)) },
-        bottomBar = bottomBar,
-    ) { innerPadding ->
-        when {
-            !permission.isGranted -> PermissionRequest(permission, Modifier.padding(innerPadding))
-            uiState is LibraryUiState.Loading -> Box(
-                Modifier.fillMaxSize().padding(innerPadding),
-                contentAlignment = Alignment.Center,
-            ) { CircularProgressIndicator() }
-            else -> {
-                val loaded = uiState as LibraryUiState.Loaded
-                SongList(loaded.songs, loaded.currentSongId, viewModel::onSongClick, innerPadding)
-            }
+    if (permission.isGranted) {
+        LibraryScreen(
+            uiState = uiState,
+            onSongClick = viewModel::onSongClick,
+            modifier = modifier,
+            bottomBar = bottomBar,
+        )
+    } else {
+        Scaffold(
+            modifier = modifier.fillMaxSize(),
+            topBar = { ScreenHeader(stringResource(R.string.app_name)) },
+            bottomBar = bottomBar,
+        ) { innerPadding ->
+            PermissionRequest(permission, Modifier.padding(innerPadding))
         }
     }
 }
@@ -93,19 +91,19 @@ private fun PermissionRequest(permission: AudioPermissionState, modifier: Modifi
 }
 
 @Composable
-private fun SongList(
+internal fun SongList(
     songs: List<Song>,
     currentSongId: Long?,
     onSongClick: (Song) -> Unit,
+    listState: LazyListState,
     contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
 ) {
     if (songs.isEmpty()) {
-        Box(Modifier.fillMaxSize().padding(contentPadding), contentAlignment = Alignment.Center) {
-            Text(stringResource(R.string.library_empty))
-        }
+        EmptyLibrary(contentPadding, modifier)
         return
     }
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = contentPadding) {
+    LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         items(songs, key = { it.id }, contentType = { "song" }) { song ->
             SongRow(song, isCurrent = song.id == currentSongId, onClick = { onSongClick(song) })
         }

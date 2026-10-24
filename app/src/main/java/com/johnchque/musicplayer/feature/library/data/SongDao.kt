@@ -6,6 +6,9 @@ import androidx.room.Transaction
 import androidx.room.Upsert
 import kotlinx.coroutines.flow.Flow
 
+/** A row of [SongDao.observeArtists]. */
+data class ArtistSummary(val artist: String?, val songCount: Int, val albumCount: Int)
+
 /** Below SQLite's bound-variable limit (999 on older builds), so chunked deletes always fit. */
 private const val DELETE_CHUNK_SIZE = 900
 
@@ -15,6 +18,20 @@ interface SongDao {
     /** All songs sorted by title, ignoring case (the column uses NOCASE collation). */
     @Query("SELECT * FROM songs ORDER BY title")
     fun observeAll(): Flow<List<SongEntity>>
+
+    /**
+     * One row per artist, ignoring case differences in the name, sorted by name with songs
+     * without an artist last.
+     */
+    @Query(
+        """
+        SELECT artist, COUNT(*) AS songCount, COUNT(DISTINCT album) AS albumCount
+        FROM songs
+        GROUP BY artist COLLATE NOCASE
+        ORDER BY artist IS NULL, artist COLLATE NOCASE
+        """,
+    )
+    fun observeArtists(): Flow<List<ArtistSummary>>
 
     @Query("SELECT id FROM songs")
     suspend fun getAllIds(): List<Long>

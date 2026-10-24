@@ -1,6 +1,7 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
@@ -29,7 +31,7 @@ val MiniPlayerHeight = 64.dp
 
 private val MiniPlayerArtSize = 44.dp
 
-/** The current song and transport controls. Tapping outside the buttons calls [onClick]. */
+/** The current song and transport controls. Tapping outside the buttons calls [onClick]; swiping sideways does nothing. */
 @Composable
 fun MiniPlayer(
     nowPlaying: NowPlaying,
@@ -44,6 +46,9 @@ fun MiniPlayer(
             .fillMaxWidth()
             .height(MiniPlayerHeight)
             .clickable(onClickLabel = stringResource(R.string.player_open), onClick = onClick)
+            // Claims horizontal drags so a sideways swipe isn't taken as a tap (which would open
+            // Now Playing). Vertical drags still reach the player sheet.
+            .pointerInput(Unit) { detectHorizontalDragGestures { change, _ -> change.consume() } }
             .padding(start = 12.dp, end = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

@@ -56,5 +56,25 @@ class SongDaoTest {
         assertEquals(listOf(7L), dao.getAllIds())
     }
 
-    private fun song(id: Long, title: String) = SongEntity(id, title, "Artist", "Album", 1, 1_000)
+    @Test
+    fun observeArtists_groupsCountsAndSortsWithUnknownLast() = runTest {
+        dao.upsertAll(
+            listOf(
+                song(1, "a", artist = "beta", album = "B1"),
+                song(2, "b", artist = "Alpha", album = "A1"),
+                song(3, "c", artist = "alpha", album = "A2"),
+                song(4, "d", artist = null, album = null),
+                song(5, "e", artist = "Alpha", album = null),
+            ),
+        )
+
+        val artists = dao.observeArtists().first()
+
+        assertEquals(listOf("alpha", "beta", null), artists.map { it.artist?.lowercase() })
+        assertEquals(listOf(3, 1, 1), artists.map { it.songCount })
+        assertEquals(listOf(2, 1, 0), artists.map { it.albumCount })
+    }
+
+    private fun song(id: Long, title: String, artist: String? = "Artist", album: String? = "Album") =
+        SongEntity(id, title, artist, album, 1, 1_000)
 }

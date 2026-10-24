@@ -1,5 +1,6 @@
 package com.johnchque.musicplayer.feature.library.data
 
+import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -56,6 +57,14 @@ class LibraryRepositoryTest {
     }
 
     @Test
+    fun `artists are mapped from the cache`() = runTest {
+        scanner.songs = listOf(song(1, "One"), song(2, "Two"))
+        repository.sync()
+
+        assertEquals(listOf(Artist("Artist", songCount = 2, albumCount = 1)), repository.artists.first())
+    }
+
+    @Test
     fun `failed scan does not record the fingerprint`() = runTest {
         scanner.failure = IllegalStateException("boom")
 
@@ -87,6 +96,12 @@ class LibraryRepositoryTest {
 
         override fun observeAll(): Flow<List<SongEntity>> =
             rows.map { it.values.sortedBy { song -> song.id } }
+
+        override fun observeArtists(): Flow<List<ArtistSummary>> = rows.map { songs ->
+            songs.values.groupBy { it.artist }.map { (artist, group) ->
+                ArtistSummary(artist, group.size, group.mapNotNull { it.album }.distinct().size)
+            }
+        }
 
         override suspend fun getAllIds() = rows.value.keys.toList()
 

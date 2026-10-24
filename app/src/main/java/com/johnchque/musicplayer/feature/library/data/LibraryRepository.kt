@@ -1,5 +1,6 @@
 package com.johnchque.musicplayer.feature.library.data
 
+import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
@@ -15,6 +16,11 @@ class LibraryRepository(
 
     /** The cached library, sorted by title. Emits immediately from Room on launch. */
     val songs: Flow<List<Song>> = songDao.observeAll().map { entities -> entities.map { it.toSong() } }
+
+    /** Artists in the cached library, sorted by name with songs without an artist last. */
+    val artists: Flow<List<Artist>> = songDao.observeArtists().map { rows ->
+        rows.map { Artist(name = it.artist, songCount = it.songCount, albumCount = it.albumCount) }
+    }
 
     /**
      * Brings the cache in line with MediaStore. Skips the scan when MediaStore's fingerprint

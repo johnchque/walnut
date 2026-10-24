@@ -27,6 +27,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -101,6 +102,8 @@ fun PlayerSheetScaffold(
             sheetMaxWidth = Dp.Unspecified,
             // No handle: the mini-player is the part you grab.
             sheetDragHandle = null,
+            // Square corners, so the mini-player sits flush like a bottom bar.
+            sheetShape = RectangleShape,
             sheetContent = {
                 Box(Modifier.fillMaxWidth().height(sheetBodyHeight)) {
                     if (showExpanded) {
