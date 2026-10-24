@@ -240,6 +240,12 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     - **Data:** schema v2 adds `trackNumber` (MediaStore `TRACK` = disc × 1000 + track) and `year`, through a Room `AutoMigration(1, 2)`. The scan fingerprint has a schema tag (`s2`), so existing installs rescan once and fill the new columns.
     - **Back with Now Playing open:** back first closes Now Playing, then the artist page, then leaves the app. `NavDisplay` also handles back, so `PlayerSheetScaffold` gives its content a child back dispatcher (`rememberNavigationEventDispatcherOwner`, navigationevent-compose 1.1.1, stable) that's disabled while the sheet is open. Registering the sheet's handler last wasn't enough, because `NavDisplay` re-registers its own.
     - **Shared code:** `AlbumArt` moved to `core/ui`, and `songUri`/`albumArtUri` to `core/media`.
+    - **Screen transitions** (`core/ui/ScreenTransitions.kt`, applied to all of `NavDisplay`), modeled on Android's activity transitions. They replace Navigation 3's defaults: a 700 ms cross-fade, and a predictive back that shrank the page to 70%.
+        - **Opening:** the new screen slides in from the right over the current one, which shifts a quarter of the way left. 400 ms, Material emphasized easing.
+        - **Going back:** the reverse, with the leaving screen on top.
+        - **Back swipe:** the screen follows the finger toward the swiped edge and shrinks to 90%, with the previous screen coming back underneath. Cancelling springs it back.
+        - The artist page now has an opaque background, so the library doesn't show through while sliding.
+        - Checked on the emulator with screen recordings (opening and the back button) and a held back swipe.
     - **Checks:** ✅
         - `ArtistDetailTest` (4 unit tests): album order, track and disc order, queue order, disc number dropped from the shown track number.
         - `SongDaoTest.observeArtistSongs…`.

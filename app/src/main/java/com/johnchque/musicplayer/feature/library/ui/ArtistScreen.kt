@@ -96,15 +96,17 @@ fun ArtistScreen(
     bottomPadding: Dp,
     modifier: Modifier = Modifier,
 ) {
+    // Opaque, so the screen underneath doesn't show through while screens slide over each other.
+    val background = Modifier.background(MaterialTheme.colorScheme.background)
     if (detail == null) {
-        Box(modifier.fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
+        Box(modifier.then(background).fillMaxSize().statusBarsPadding(), contentAlignment = Alignment.Center) {
             CircularProgressIndicator()
         }
         return
     }
     val navigationBar = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding()
     LazyColumn(
-        modifier = modifier.fillMaxSize().statusBarsPadding().testTag(ArtistListTestTag),
+        modifier = modifier.then(background).fillMaxSize().statusBarsPadding().testTag(ArtistListTestTag),
         contentPadding = PaddingValues(bottom = max(bottomPadding, navigationBar) + 16.dp),
     ) {
         item(key = "hero", contentType = "hero") { ArtistHero(detail, onBack) }

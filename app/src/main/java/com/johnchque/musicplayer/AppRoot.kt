@@ -11,6 +11,9 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.johnchque.musicplayer.core.ui.slideBack
+import com.johnchque.musicplayer.core.ui.slideBackPredictive
+import com.johnchque.musicplayer.core.ui.slideForward
 import com.johnchque.musicplayer.feature.library.ui.ArtistRoute
 import com.johnchque.musicplayer.feature.library.ui.LibraryRoute
 import com.johnchque.musicplayer.feature.playback.ui.MiniPlayer
@@ -59,6 +62,9 @@ fun AppRoot(playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewMod
         NavDisplay(
             backStack = backStack,
             onBack = { backStack.removeLastOrNull() },
+            transitionSpec = { slideForward() },
+            popTransitionSpec = { slideBack() },
+            predictivePopTransitionSpec = { swipeEdge -> slideBackPredictive(swipeEdge) },
             entryProvider = entryProvider {
                 entry<LibraryKey> {
                     LibraryRoute(
