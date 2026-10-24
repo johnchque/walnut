@@ -91,11 +91,26 @@ class SongDaoTest {
         assertEquals(listOf("Nobody's"), dao.observeArtistSongs(null).first().map { it.title })
     }
 
+    @Test
+    fun observeAlbumSongs_returnsOnlyThatAlbumInTrackOrder() = runTest {
+        dao.upsertAll(
+            listOf(
+                song(1, "Disc 2", albumId = 7, trackNumber = 2001),
+                song(2, "Untagged", albumId = 7),
+                song(3, "Disc 1", albumId = 7, trackNumber = 1001),
+                song(4, "Elsewhere", albumId = 8, trackNumber = 1),
+            ),
+        )
+
+        assertEquals(listOf("Disc 1", "Disc 2", "Untagged"), dao.observeAlbumSongs(7).first().map { it.title })
+    }
+
     private fun song(
         id: Long,
         title: String,
         artist: String? = "Artist",
         album: String? = "Album",
         trackNumber: Int = 0,
-    ) = SongEntity(id, title, artist, album, 1, 1_000, trackNumber)
+        albumId: Long = 1,
+    ) = SongEntity(id, title, artist, album, albumId, 1_000, trackNumber)
 }

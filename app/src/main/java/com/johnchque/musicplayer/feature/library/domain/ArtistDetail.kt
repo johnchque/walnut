@@ -24,10 +24,7 @@ fun artistDetail(name: String?, songs: List<Song>): ArtistDetail {
             albumId = albumId,
             title = albumSongs.firstNotNullOfOrNull { it.album },
             year = albumSongs.mapNotNull { it.year }.maxOrNull(),
-            songs = albumSongs.sortedWith(
-                compareBy<Song>({ it.trackNumber == 0 }, { it.trackNumber })
-                    .thenBy(String.CASE_INSENSITIVE_ORDER) { it.title },
-            ),
+            songs = albumSongs.sortedWith(TrackOrder),
         )
     }.sortedWith(
         compareBy<ArtistAlbum>({ it.year == null }, { -(it.year ?: 0) })

@@ -6,6 +6,9 @@
     <string name="artist_open">Open artist</string>
     <string name="artist_albums">Albums</string>
     <string name="unknown_album">Unknown album</string>
+    <string name="album_various_artists">Various artists</string>
+    <string name="album_disc">Disc %1$d</string>
+    <string name="album_other_tracks">Other tracks</string>
     <plurals name="artist_song_count">
         <item quantity="one">%d song</item>
         <item quantity="other">%d songs</item>

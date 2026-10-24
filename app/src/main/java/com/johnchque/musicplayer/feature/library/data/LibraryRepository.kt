@@ -21,6 +21,10 @@ class LibraryRepository(
     fun artistSongs(artist: String?): Flow<List<Song>> =
         songDao.observeArtistSongs(artist).map { entities -> entities.map { it.toSong() } }
 
+    /** One album's songs from the cache. */
+    fun albumSongs(albumId: Long): Flow<List<Song>> =
+        songDao.observeAlbumSongs(albumId).map { entities -> entities.map { it.toSong() } }
+
     /** Artists in the cached library, sorted by name with songs without an artist last. */
     val artists: Flow<List<Artist>> = songDao.observeArtists().map { rows ->
         rows.map { Artist(name = it.artist, songCount = it.songCount, albumCount = it.albumCount) }

@@ -46,6 +46,10 @@ interface SongDao {
     )
     fun observeArtistSongs(artist: String?): Flow<List<SongEntity>>
 
+    /** One album's songs in disc and track order, untagged tracks last, then by title. */
+    @Query("SELECT * FROM songs WHERE albumId = :albumId ORDER BY trackNumber = 0, trackNumber, title")
+    fun observeAlbumSongs(albumId: Long): Flow<List<SongEntity>>
+
     @Query("SELECT * FROM songs")
     suspend fun getAll(): List<SongEntity>
 

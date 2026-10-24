@@ -141,6 +141,10 @@ class LibraryRepositoryTest {
             songs.values.filter { it.artist.equals(artist, ignoreCase = true) }
         }
 
+        override fun observeAlbumSongs(albumId: Long): Flow<List<SongEntity>> = rows.map { songs ->
+            songs.values.filter { it.albumId == albumId }
+        }
+
         var writes = 0
 
         override suspend fun getAll() = rows.value.values.toList()

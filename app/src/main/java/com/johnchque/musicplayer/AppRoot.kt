@@ -14,6 +14,7 @@ import androidx.navigation3.ui.NavDisplay
 import com.johnchque.musicplayer.core.ui.slideBack
 import com.johnchque.musicplayer.core.ui.slideBackPredictive
 import com.johnchque.musicplayer.core.ui.slideForward
+import com.johnchque.musicplayer.feature.library.ui.AlbumRoute
 import com.johnchque.musicplayer.feature.library.ui.ArtistRoute
 import com.johnchque.musicplayer.feature.library.ui.LibraryRoute
 import com.johnchque.musicplayer.feature.playback.ui.MiniPlayer
@@ -30,6 +31,10 @@ data object LibraryKey : NavKey
 /** One artist's page; [name] is null for songs without an artist. */
 @Serializable
 data class ArtistKey(val name: String?) : NavKey
+
+/** One album's page, by MediaStore album ID. */
+@Serializable
+data class AlbumKey(val albumId: Long) : NavKey
 
 /**
  * The app's screens (library, artist pages) in a Navigation 3 back stack, with the player sheet on
@@ -75,6 +80,14 @@ fun AppRoot(playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewMod
                 entry<ArtistKey> { key ->
                     ArtistRoute(
                         artist = key.name,
+                        onBack = { backStack.removeLastOrNull() },
+                        bottomPadding = bottomPadding,
+                        onAlbumClick = { albumId -> backStack.add(AlbumKey(albumId)) },
+                    )
+                }
+                entry<AlbumKey> { key ->
+                    AlbumRoute(
+                        albumId = key.albumId,
                         onBack = { backStack.removeLastOrNull() },
                         bottomPadding = bottomPadding,
                     )

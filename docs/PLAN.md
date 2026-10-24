@@ -285,9 +285,16 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
         - `LibraryScreenTest` (opening an artist doesn't play).
         - `PlayerSheetTest` (back closes the sheet before the content's own back handler; fails without the fix).
         - On the emulator, with a test artist of 2 albums (one with a second disc): the page layout, track order, playing from a song (queue continues into the next album), and the back order with both the back key and the edge gesture.
-- [ ] Albums on the artist page aren't tappable yet; tracks on a second disc show their number with no "Disc 2" label.
+- [x] **Album page** (2026-10-24), opened by tapping an album card on the artist page. Built like the artist page: the cover as the top image (with the back button), the title, then "artist · year · N songs · length", then the songs in disc and track order.
+    - **Discs:** albums with more than one disc get "Disc 1", "Disc 2" headings; untagged tracks on such albums go last under "Other tracks". Single-disc albums show no headings.
+    - **Compilations:** if the songs have several artists, the top line says "Various artists" and each row shows its song's artist.
+    - **Playback:** tapping a song plays the album in track order as the queue, starting there.
+    - **Speed:** like the artist page, it draws complete on its first frame from the in-memory library, then follows Room (`SongDao.observeAlbumSongs`). Tapping a card starts loading the cover at the top image's size, so it's sharp when the slide ends.
+    - **Shared pieces:** the top image (`DetailHero`) and the song row (`TrackRow`) moved to `DetailComponents.kt`, used by both pages. `TrackOrder` (disc, track, untagged last, title) is shared by both pages' grouping.
+    - **Checks:** ✅ `AlbumDetailTest` (7), `SongDaoTest.observeAlbumSongs…`, `AlbumScreenTest` (2: facts line, track order, tap and back; disc headings and per-song artists on a compilation). On the emulator: card → album page with Disc 1 and Disc 2, tapping "Tailwind" played it, Next went to the disc 2 track and then stopped at the album's end, and back returned to the artist page.
+- [ ] The artist page still lists a second disc's tracks with no "Disc 2" label (the album page has them).
 - [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v2 → v3). Track number and year are already in the cache since v2.
-- **Check (remaining):** DAO tests for album and folder grouping, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
+- **Check (remaining):** DAO tests for folder grouping and a migration test for the next schema change (the album query above needed none).
 
 #### M2 follow-up – cheap automatic sync, plus pull-to-refresh (2026-10-24)
 The old fingerprint used MediaStore's volume-wide generation, which moves on **any** media change. On the emulator, adding one photo moved it (73707 → 73722) while the music files' highest generation stayed at 73671, so every photo or screenshot triggered a full rescan and rewrote every row.

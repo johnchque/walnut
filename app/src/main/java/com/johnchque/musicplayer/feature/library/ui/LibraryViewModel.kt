@@ -10,8 +10,10 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.library.data.LibraryRepository
 import com.johnchque.musicplayer.feature.library.data.SyncResult
+import com.johnchque.musicplayer.feature.library.domain.AlbumDetail
 import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.ArtistDetail
+import com.johnchque.musicplayer.feature.library.domain.albumDetail
 import com.johnchque.musicplayer.feature.library.domain.artistDetail
 import com.johnchque.musicplayer.feature.library.domain.Song
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
@@ -127,6 +129,22 @@ class LibraryViewModel(
 
     /** Plays the artist's songs in page order as the queue, starting at [song]. */
     fun onArtistSongClick(detail: ArtistDetail, song: Song) {
+        val index = detail.songs.indexOfFirst { it.id == song.id }.takeIf { it >= 0 } ?: return
+        viewModelScope.launch { playerConnection.play(detail.songs, index) }
+    }
+
+    /** The album's page built from the in-memory library, like [artistDetailNow]. */
+    fun albumDetailNow(albumId: Long): AlbumDetail? {
+        val songs = (uiState.value as? LibraryUiState.Loaded)?.songs ?: return null
+        return albumDetail(albumId, songs.filter { it.albumId == albumId })
+    }
+
+    /** One album's page; re-emits when the library changes, null once the album is gone. */
+    fun albumDetail(albumId: Long): Flow<AlbumDetail?> =
+        repository.albumSongs(albumId).map { songs -> albumDetail(albumId, songs) }
+
+    /** Plays the album in track order as the queue, starting at [song]. */
+    fun onAlbumSongClick(detail: AlbumDetail, song: Song) {
         val index = detail.songs.indexOfFirst { it.id == song.id }.takeIf { it >= 0 } ?: return
         viewModelScope.launch { playerConnection.play(detail.songs, index) }
     }
