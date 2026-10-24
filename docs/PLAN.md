@@ -216,10 +216,19 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - **Check:** DAO tests for the grouping queries, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
 
 ### M9 – Artwork and search
-- [ ] Album art in the lists, the mini-player and Now Playing, loaded at thumbnail size with caching (for example Coil 3, if its APIs are stable).
-- [ ] Artwork in the notification and on the lock screen, through `MediaMetadata.artworkUri`.
-- [ ] Search across songs, albums and artists from the cached library.
-- **Check:** artwork shows in the app and in the notification. Scrolling a 5,000-song list with artwork has no dropped frames in a JankStats or profiler capture. A DAO test covers search.
+**Partly done 2026-10-24: album art in the mini-player and Now Playing only** (scope set by you; no list art, no albums/artists work, no search yet).
+- [x] `AlbumArt` (`feature/playback/ui/AlbumArt.kt`) loads the album's art with the platform's `ContentResolver.loadThumbnail(albumUri, size, signal)` at the size it's laid out at. MediaStore generates and caches the thumbnail from the art embedded in the files.
+    - No image library was added. Coil 3.5+ needs Kotlin 2.4, but the project compiles with 2.2.10 (bundled with AGP 9.4.1), and two images don't need one.
+    - The load runs on `Dispatchers.IO` and is cancelled through a `CancellationSignal` when the song changes.
+    - Bitmaps go in a 24 MB in-memory LRU cache. New art appears immediately, with no fade (as you asked).
+    - Albums without art fall back to the music-note placeholder.
+- [x] Mini-player: 44 dp art at the start. Now Playing: the art replaces the placeholder square.
+- [x] Notification and lock screen: these use the cover embedded in the file, which Media3 reads during playback.
+    - The album ID travels in the `MediaMetadata` extras, and `artworkUri` is deliberately left unset. When it was set to the MediaStore album URI, System UI tried to open that URI as an image file, failed ("no such column: _data"), and the media card lost its art. This was found and checked on the emulator.
+    - **Limit:** files without embedded art (for example a separate cover.jpg) show no art there.
+- **Checks:** ✅ `MediaItemsTest` (2: album art URI from the album ID, and `artworkUri` stays unset). On the emulator, with two test songs with embedded covers: art in the mini-player and Now Playing, the placeholder for a song without art, and the notification card showing the cover colors.
+- [ ] Album art in the song list (needs a scrolling performance check with 5,000 songs; consider Coil once the project is on Kotlin 2.4).
+- [ ] Search across songs, albums and artists from the cached library (Material 3's `SearchBar` is experimental; the stable `TextField` can be used instead).
 
 ### M10 – Release build and performance
 - [ ] Turn on R8 for release builds. It's off now (`optimization.enable = false`).

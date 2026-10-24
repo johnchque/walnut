@@ -2,6 +2,7 @@ package com.johnchque.musicplayer.feature.playback.data
 
 import android.content.ComponentName
 import android.content.Context
+import android.net.Uri
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
@@ -30,6 +31,7 @@ data class NowPlaying(
     val title: String? = null,
     val artist: String? = null,
     val album: String? = null,
+    val artworkUri: Uri? = null,
     val durationMs: Long = 0,
     val isPlaying: Boolean = false,
     val hasNext: Boolean = false,
@@ -177,6 +179,7 @@ class PlayerConnection(
             title = metadata?.title?.toString(),
             artist = metadata?.artist?.toString(),
             album = metadata?.albumTitle?.toString(),
+            artworkUri = metadata?.albumArtUri,
             durationMs = player.duration.takeIf { it != C.TIME_UNSET } ?: metadata?.durationMs ?: 0L,
             isPlaying = player.isPlayingOrAboutTo(),
             hasNext = player.hasNextMediaItem(),

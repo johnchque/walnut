@@ -1,9 +1,7 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
 import android.os.SystemClock
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -39,7 +37,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
@@ -100,7 +97,11 @@ fun NowPlayingScreen(
         }
 
         Spacer(Modifier.weight(1f))
-        ArtworkPlaceholder(Modifier.widthIn(max = 360.dp).fillMaxWidth())
+        AlbumArt(
+            artworkUri = nowPlaying.artworkUri,
+            shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f),
+        )
         Spacer(Modifier.weight(1f))
 
         SongInfo(nowPlaying)
@@ -115,25 +116,6 @@ fun NowPlayingScreen(
             onCycleRepeat = onCycleRepeat,
         )
         Spacer(Modifier.height(24.dp))
-    }
-}
-
-/** Stands in for album art until artwork loading lands (M9). */
-@Composable
-private fun ArtworkPlaceholder(modifier: Modifier = Modifier) {
-    Box(
-        modifier = modifier
-            .aspectRatio(1f)
-            .clip(RoundedCornerShape(16.dp))
-            .background(MaterialTheme.colorScheme.surfaceVariant),
-        contentAlignment = Alignment.Center,
-    ) {
-        Icon(
-            painterResource(R.drawable.ic_music_note),
-            contentDescription = null,
-            modifier = Modifier.size(96.dp),
-            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
     }
 }
 
