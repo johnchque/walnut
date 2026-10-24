@@ -16,6 +16,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import com.johnchque.musicplayer.R
+import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 
 /** The library's pages, in swipe order. */
@@ -33,6 +34,7 @@ fun LibraryScreen(
     uiState: LibraryUiState,
     onSongClick: (Song) -> Unit,
     modifier: Modifier = Modifier,
+    onArtistClick: (Artist) -> Unit = {},
     bottomBar: @Composable () -> Unit = {},
     pagerState: PagerState = rememberPagerState { LibraryPage.entries.size },
 ) {
@@ -69,6 +71,7 @@ fun LibraryScreen(
                     )
                     LibraryPage.Artists -> ArtistList(
                         artists = uiState.artists,
+                        onArtistClick = onArtistClick,
                         listState = artistListState,
                         contentPadding = innerPadding,
                     )

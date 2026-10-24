@@ -8,13 +8,18 @@ import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.library.data.LibraryRepository
 import com.johnchque.musicplayer.feature.library.domain.Artist
+import com.johnchque.musicplayer.feature.library.domain.ArtistDetail
+import com.johnchque.musicplayer.feature.library.domain.artistDetail
 import com.johnchque.musicplayer.feature.library.domain.Song
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -66,6 +71,22 @@ class LibraryViewModel(
         val songs = (uiState.value as? LibraryUiState.Loaded)?.songs ?: return
         val index = songs.indexOfFirst { it.id == song.id }.takeIf { it >= 0 } ?: return
         viewModelScope.launch { playerConnection.play(songs, index) }
+    }
+
+    /** The song playing now, for highlighting it; changes only when the song does. */
+    val currentSongId: StateFlow<Long?> = playerConnection.nowPlaying
+        .map { it.songId }
+        .distinctUntilChanged()
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
+
+    /** One artist's page, grouped by album; re-emits when the library changes. */
+    fun artistDetail(artist: String?): Flow<ArtistDetail> =
+        repository.artistSongs(artist).map { songs -> artistDetail(artist, songs) }
+
+    /** Plays the artist's songs in page order as the queue, starting at [song]. */
+    fun onArtistSongClick(detail: ArtistDetail, song: Song) {
+        val index = detail.songs.indexOfFirst { it.id == song.id }.takeIf { it >= 0 } ?: return
+        viewModelScope.launch { playerConnection.play(detail.songs, index) }
     }
 
     companion object {

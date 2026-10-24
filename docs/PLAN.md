@@ -232,8 +232,24 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     | Release (R8) + `beyondViewportPageCount = 1` | 2.6–2.8% | 18 ms | 0 |
 
     The slowness noticed earlier was partly the debug build (Compose isn't optimized without R8) and partly the Artists page being rebuilt at the start of every swipe. About one missed frame per swipe remains, with no slow UI-thread frames, which points at the emulator's software rendering rather than the app. Confirm on a real device. Splitting the library state into separate flows was planned but skipped, since the UI thread is no longer the bottleneck.
-- [ ] Tapping an artist (play their songs, or open an artist page) isn't decided yet.
-- [ ] Albums and Folders tabs; album artist, track number, year and folder in the cache (the Room v1 → v2 migration with a test).
+- [x] **Artist page** (2026-10-24). Tapping an artist only opens its page and never starts playback.
+    - **Top image:** the newest album's cover (MediaStore has no artist photos), with the name and "N songs · M albums" on a dark gradient and a back button. It starts below the status bar, so the system's status-bar icons stay readable.
+    - **Albums:** a horizontal row of cards (cover, title, "year · N songs"), newest first. They do nothing when tapped yet.
+    - **Songs:** grouped under album headers, in disc and track order (untagged tracks last). Tapping a song plays the artist's songs in page order.
+    - **Navigation:** Navigation 3 (`navigation3-runtime`/`-ui` 1.2.0, stable). The back stack holds `@Serializable` keys (`LibraryKey`, `ArtistKey`), via the Kotlin serialization plugin 2.2.10 and kotlinx-serialization 1.9.0, the newest built with Kotlin 2.2. `lifecycle-viewmodel-navigation3` was left out because it's alpha. The page collects a Room flow from `LibraryViewModel.artistDetail` instead of having its own ViewModel.
+    - **Data:** schema v2 adds `trackNumber` (MediaStore `TRACK` = disc × 1000 + track) and `year`, through a Room `AutoMigration(1, 2)`. The scan fingerprint has a schema tag (`s2`), so existing installs rescan once and fill the new columns.
+    - **Back with Now Playing open:** back first closes Now Playing, then the artist page, then leaves the app. `NavDisplay` also handles back, so `PlayerSheetScaffold` gives its content a child back dispatcher (`rememberNavigationEventDispatcherOwner`, navigationevent-compose 1.1.1, stable) that's disabled while the sheet is open. Registering the sheet's handler last wasn't enough, because `NavDisplay` re-registers its own.
+    - **Shared code:** `AlbumArt` moved to `core/ui`, and `songUri`/`albumArtUri` to `core/media`.
+    - **Checks:** ✅
+        - `ArtistDetailTest` (4 unit tests): album order, track and disc order, queue order, disc number dropped from the shown track number.
+        - `SongDaoTest.observeArtistSongs…`.
+        - `MigrationTest` (v1 → v2 with real v1 data, validated against the exported schema).
+        - `ArtistScreenTest` (3).
+        - `LibraryScreenTest` (opening an artist doesn't play).
+        - `PlayerSheetTest` (back closes the sheet before the content's own back handler; fails without the fix).
+        - On the emulator, with a test artist of 2 albums (one with a second disc): the page layout, track order, playing from a song (queue continues into the next album), and the back order with both the back key and the edge gesture.
+- [ ] Albums on the artist page aren't tappable yet; tracks on a second disc show their number with no "Disc 2" label.
+- [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v2 → v3). Track number and year are already in the cache since v2.
 - **Check (remaining):** DAO tests for album and folder grouping, a migration test from the exported v1 schema, and an emulator check that tapping a song on an album page queues that album.
 
 ### M9 – Artwork and search

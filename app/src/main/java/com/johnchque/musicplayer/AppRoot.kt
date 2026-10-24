@@ -7,18 +7,37 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation3.runtime.NavKey
+import androidx.navigation3.runtime.entryProvider
+import androidx.navigation3.runtime.rememberNavBackStack
+import androidx.navigation3.ui.NavDisplay
+import com.johnchque.musicplayer.feature.library.ui.ArtistRoute
 import com.johnchque.musicplayer.feature.library.ui.LibraryRoute
 import com.johnchque.musicplayer.feature.playback.ui.MiniPlayer
 import com.johnchque.musicplayer.feature.playback.ui.MiniPlayerHeight
 import com.johnchque.musicplayer.feature.playback.ui.NowPlayingRoute
 import com.johnchque.musicplayer.feature.playback.ui.PlayerSheetScaffold
 import com.johnchque.musicplayer.feature.playback.ui.PlayerViewModel
+import kotlinx.serialization.Serializable
 
-/** The library, with the player sheet on top once something is loaded. */
+/** The library tabs. */
+@Serializable
+data object LibraryKey : NavKey
+
+/** One artist's page; [name] is null for songs without an artist. */
+@Serializable
+data class ArtistKey(val name: String?) : NavKey
+
+/**
+ * The app's screens (library, artist pages) in a Navigation 3 back stack, with the player sheet on
+ * top of all of them once something is loaded. The back stack survives configuration changes and
+ * process death, and each screen keeps its own saved state (tab, scroll positions).
+ */
 @Composable
 fun AppRoot(playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewModel.Factory)) {
     val nowPlaying by playerViewModel.nowPlaying.collectAsStateWithLifecycle()
     val hasPlayer = nowPlaying.songId != null
+    val backStack = rememberNavBackStack(LibraryKey)
 
     PlayerSheetScaffold(
         showPlayer = hasPlayer,
@@ -36,9 +55,24 @@ fun AppRoot(playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewMod
             NowPlayingRoute(viewModel = playerViewModel, onCollapse = collapse)
         },
     ) { padding ->
-        LibraryRoute(
-            bottomBar = {
-                if (hasPlayer) Spacer(Modifier.height(padding.calculateBottomPadding()))
+        val bottomPadding = padding.calculateBottomPadding()
+        NavDisplay(
+            backStack = backStack,
+            onBack = { backStack.removeLastOrNull() },
+            entryProvider = entryProvider {
+                entry<LibraryKey> {
+                    LibraryRoute(
+                        bottomBar = { if (hasPlayer) Spacer(Modifier.height(bottomPadding)) },
+                        onArtistClick = { artist -> backStack.add(ArtistKey(artist.name)) },
+                    )
+                }
+                entry<ArtistKey> { key ->
+                    ArtistRoute(
+                        artist = key.name,
+                        onBack = { backStack.removeLastOrNull() },
+                        bottomPadding = bottomPadding,
+                    )
+                }
             },
         )
     }

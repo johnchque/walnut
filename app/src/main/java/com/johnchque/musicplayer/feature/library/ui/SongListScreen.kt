@@ -35,12 +35,14 @@ import com.johnchque.musicplayer.core.permissions.AudioPermissionState
 import com.johnchque.musicplayer.core.ui.ScreenHeader
 import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.core.permissions.rememberAudioPermissionState
+import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
 
 @Composable
 fun LibraryRoute(
     modifier: Modifier = Modifier,
     bottomBar: @Composable () -> Unit = {},
+    onArtistClick: (Artist) -> Unit = {},
     viewModel: LibraryViewModel = viewModel(factory = LibraryViewModel.Factory),
 ) {
     val permission = rememberAudioPermissionState()
@@ -56,6 +58,7 @@ fun LibraryRoute(
         LibraryScreen(
             uiState = uiState,
             onSongClick = viewModel::onSongClick,
+            onArtistClick = onArtistClick,
             modifier = modifier,
             bottomBar = bottomBar,
         )

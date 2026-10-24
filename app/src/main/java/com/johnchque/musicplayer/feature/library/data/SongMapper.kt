@@ -17,6 +17,8 @@ internal fun songFromRow(
     album: String?,
     albumId: Long,
     durationMs: Long,
+    trackNumber: Int = 0,
+    year: Int = 0,
 ): Song = Song(
     id = id,
     title = title.cleanTag() ?: displayName.cleanTag()?.substringBeforeLast('.') ?: "Unknown",
@@ -24,6 +26,8 @@ internal fun songFromRow(
     album = album.cleanTag(),
     albumId = albumId,
     durationMs = durationMs.coerceAtLeast(0),
+    trackNumber = trackNumber.coerceAtLeast(0),
+    year = year.takeIf { it > 0 },
 )
 
 private fun String?.cleanTag(): String? = this?.trim()?.takeUnless { it.isEmpty() || it == UNKNOWN_TAG }

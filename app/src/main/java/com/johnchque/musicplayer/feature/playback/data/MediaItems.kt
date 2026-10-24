@@ -1,18 +1,12 @@
 package com.johnchque.musicplayer.feature.playback.data
 
-import android.content.ContentUris
 import android.net.Uri
 import android.os.Bundle
-import android.provider.MediaStore
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
+import com.johnchque.musicplayer.core.media.albumArtUri
+import com.johnchque.musicplayer.core.media.songUri
 import com.johnchque.musicplayer.feature.library.domain.Song
-
-/** Playback URI for a MediaStore audio ID. */
-fun songUri(songId: Long): Uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, songId)
-
-/** MediaStore album URI; `ContentResolver.loadThumbnail` returns the album's art for it. */
-fun albumArtUri(albumId: Long): Uri = ContentUris.withAppendedId(MediaStore.Audio.Albums.EXTERNAL_CONTENT_URI, albumId)
 
 /**
  * The album art URI for this app's own UI, carried in the extras. It's deliberately not set as

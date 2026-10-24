@@ -1,6 +1,7 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -20,6 +21,7 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,6 +33,7 @@ class PlayerSheetTest {
     val composeRule = createAndroidComposeRule<ComponentActivity>()
 
     private var showPlayer by mutableStateOf(true)
+    private var contentBacks = 0
 
     private fun show() = composeRule.setContent {
         PlayerSheetScaffold(
@@ -41,6 +44,8 @@ class PlayerSheetTest {
             },
             expandedContent = { Text("Full", Modifier.fillMaxSize()) },
         ) {
+            // Stands in for the navigation back stack, which also handles back.
+            BackHandler { contentBacks++ }
             Text("Library", Modifier.fillMaxSize())
         }
     }
@@ -96,6 +101,21 @@ class PlayerSheetTest {
 
         composeRule.onNodeWithText("Mini").assertIsDisplayed()
         composeRule.onNodeWithText("Full").assertDoesNotExist()
+    }
+
+    @Test
+    fun backClosesTheSheetBeforeTheContentHandlesIt() {
+        show()
+        expandByTap()
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithText("Mini").assertIsDisplayed()
+        assertEquals(0, contentBacks)
+
+        Espresso.pressBack()
+        composeRule.waitForIdle()
+        assertEquals(1, contentBacks)
     }
 
     @Test

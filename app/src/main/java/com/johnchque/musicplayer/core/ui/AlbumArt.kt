@@ -1,4 +1,4 @@
-package com.johnchque.musicplayer.feature.playback.ui
+package com.johnchque.musicplayer.core.ui
 
 import android.content.ContentResolver
 import android.graphics.Bitmap

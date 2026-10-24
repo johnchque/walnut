@@ -103,6 +103,10 @@ class LibraryRepositoryTest {
             }
         }
 
+        override fun observeArtistSongs(artist: String?): Flow<List<SongEntity>> = rows.map { songs ->
+            songs.values.filter { it.artist.equals(artist, ignoreCase = true) }
+        }
+
         override suspend fun getAllIds() = rows.value.keys.toList()
 
         override suspend fun upsertAll(songs: List<SongEntity>) {

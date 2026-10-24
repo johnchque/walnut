@@ -24,6 +24,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.johnchque.musicplayer.R
+import com.johnchque.musicplayer.core.ui.AlbumArt
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 
 /** Height of the mini-player, and so of the collapsed player sheet above the navigation bar. */

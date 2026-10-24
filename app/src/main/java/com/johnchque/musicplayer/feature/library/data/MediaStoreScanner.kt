@@ -16,7 +16,7 @@ class MediaStoreScanner(private val context: Context) : LibraryScanner {
     override fun fingerprint(): String {
         val generations = MediaStore.getExternalVolumeNames(context).sorted()
             .joinToString(",") { volume -> "$volume:${MediaStore.getGeneration(context, volume)}" }
-        return "${MediaStore.getVersion(context)}|$generations"
+        return "$CACHE_SCHEMA|${MediaStore.getVersion(context)}|$generations"
     }
 
     override suspend fun scan(): List<Song> = withContext(Dispatchers.IO) {
@@ -35,6 +35,8 @@ class MediaStoreScanner(private val context: Context) : LibraryScanner {
             val album = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM)
             val albumId = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM_ID)
             val duration = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION)
+            val track = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TRACK)
+            val year = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.YEAR)
             while (cursor.moveToNext()) {
                 songs += songFromRow(
                     id = cursor.getLong(id),
@@ -44,6 +46,8 @@ class MediaStoreScanner(private val context: Context) : LibraryScanner {
                     album = cursor.getString(album),
                     albumId = cursor.getLong(albumId),
                     durationMs = cursor.getLong(duration),
+                    trackNumber = cursor.getInt(track),
+                    year = cursor.getInt(year),
                 )
             }
         }
@@ -59,6 +63,14 @@ class MediaStoreScanner(private val context: Context) : LibraryScanner {
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.ALBUM_ID,
             MediaStore.Audio.Media.DURATION,
+            MediaStore.Audio.Media.TRACK,
+            MediaStore.Audio.Media.YEAR,
         )
+
+        /**
+         * Bumped whenever the cache stores new MediaStore columns, so the next sync rescans
+         * even if MediaStore itself hasn't changed. "s2" = track number and year (schema v2).
+         */
+        const val CACHE_SCHEMA = "s2"
     }
 }

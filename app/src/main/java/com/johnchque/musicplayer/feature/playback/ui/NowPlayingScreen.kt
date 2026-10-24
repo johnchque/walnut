@@ -45,6 +45,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnchque.musicplayer.R
+import com.johnchque.musicplayer.core.ui.AlbumArt
 import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode

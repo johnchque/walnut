@@ -33,6 +33,19 @@ interface SongDao {
     )
     fun observeArtists(): Flow<List<ArtistSummary>>
 
+    /**
+     * One artist's songs (matched ignoring case; null = songs without an artist), ordered by
+     * album, then disc and track number, then title. Grouping by album happens in the UI layer.
+     */
+    @Query(
+        """
+        SELECT * FROM songs
+        WHERE (:artist IS NULL AND artist IS NULL) OR artist = :artist COLLATE NOCASE
+        ORDER BY albumId, trackNumber = 0, trackNumber, title
+        """,
+    )
+    fun observeArtistSongs(artist: String?): Flow<List<SongEntity>>
+
     @Query("SELECT id FROM songs")
     suspend fun getAllIds(): List<Long>
 

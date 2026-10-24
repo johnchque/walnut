@@ -1,5 +1,6 @@
 package com.johnchque.musicplayer.feature.library.ui
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.LazyColumn
@@ -15,10 +16,11 @@ import androidx.compose.ui.text.style.TextOverflow
 import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.feature.library.domain.Artist
 
-/** A plain list of artists: name, then song and album counts. */
+/** A plain list of artists: name, then song and album counts. Tapping one opens its page. */
 @Composable
 internal fun ArtistList(
     artists: List<Artist>,
+    onArtistClick: (Artist) -> Unit,
     listState: LazyListState,
     contentPadding: PaddingValues,
     modifier: Modifier = Modifier,
@@ -30,16 +32,17 @@ internal fun ArtistList(
     LazyColumn(modifier.fillMaxSize(), state = listState, contentPadding = contentPadding) {
         // Null (no artist tag) sorts last and is the only null, so it's a unique key too.
         items(artists, key = { it.name ?: "" }, contentType = { "artist" }) { artist ->
-            ArtistRow(artist)
+            ArtistRow(artist, onClick = { onArtistClick(artist) })
         }
     }
 }
 
 @Composable
-private fun ArtistRow(artist: Artist) {
+private fun ArtistRow(artist: Artist, onClick: () -> Unit) {
     val songs = pluralStringResource(R.plurals.artist_song_count, artist.songCount, artist.songCount)
     val albums = pluralStringResource(R.plurals.artist_album_count, artist.albumCount, artist.albumCount)
     ListItem(
+        modifier = Modifier.clickable(onClickLabel = stringResource(R.string.artist_open), onClick = onClick),
         headlineContent = {
             Text(
                 artist.name ?: stringResource(R.string.unknown_artist),

@@ -15,8 +15,11 @@ data class SongEntity(
     val album: String?,
     val albumId: Long,
     val durationMs: Long,
+    // Added in schema v2; defaults let Room's auto-migration add them to existing rows.
+    @ColumnInfo(defaultValue = "0") val trackNumber: Int = 0,
+    val year: Int? = null,
 )
 
-fun SongEntity.toSong() = Song(id, title, artist, album, albumId, durationMs)
+fun SongEntity.toSong() = Song(id, title, artist, album, albumId, durationMs, trackNumber, year)
 
-fun Song.toEntity() = SongEntity(id, title, artist, album, albumId, durationMs)
+fun Song.toEntity() = SongEntity(id, title, artist, album, albumId, durationMs, trackNumber, year)

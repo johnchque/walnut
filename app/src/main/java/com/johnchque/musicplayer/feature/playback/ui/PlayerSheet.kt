@@ -21,6 +21,7 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -33,6 +34,8 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
+import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
 import kotlinx.coroutines.launch
 
 /**
@@ -69,8 +72,10 @@ fun PlayerSheetScaffold(
     val peekPx = with(density) { collapsedHeight.roundToPx() } + navigationBarPx
     val peekHeight = if (showPlayer) with(density) { peekPx.toDp() } else 0.dp
 
-    // Back closes the sheet before leaving the screen.
-    BackHandler(enabled = showPlayer && sheetState.targetValue == SheetValue.Expanded) { collapse() }
+    val sheetOpen = showPlayer && sheetState.targetValue == SheetValue.Expanded
+    // [content] gets its own back dispatcher, switched off while the sheet is open, so back
+    // closes the sheet first instead of reaching e.g. the navigation back stack underneath.
+    val contentBackDispatcher = rememberNavigationEventDispatcherOwner(enabled = !sheetOpen)
 
     // Don't reopen expanded the next time something plays.
     LaunchedEffect(showPlayer) {
@@ -126,10 +131,15 @@ fun PlayerSheetScaffold(
         ) {
             // Hidden from accessibility services while covered by the expanded player.
             Box(if (expanded) Modifier.clearAndSetSemantics {} else Modifier) {
-                content(PaddingValues(bottom = peekHeight))
+                CompositionLocalProvider(LocalNavigationEventDispatcherOwner provides contentBackDispatcher) {
+                    content(PaddingValues(bottom = peekHeight))
+                }
             }
         }
     }
+
+    // Back closes the sheet. [content]'s own back handling is off meanwhile (see above).
+    BackHandler(enabled = sheetOpen) { collapse() }
 }
 
 // The mini-player is gone by a quarter of the way open; the full player fades in after that,

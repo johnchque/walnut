@@ -75,6 +75,27 @@ class SongDaoTest {
         assertEquals(listOf(2, 1, 0), artists.map { it.albumCount })
     }
 
-    private fun song(id: Long, title: String, artist: String? = "Artist", album: String? = "Album") =
-        SongEntity(id, title, artist, album, 1, 1_000)
+    @Test
+    fun observeArtistSongs_matchesIgnoringCaseAndOrdersByTrack() = runTest {
+        dao.upsertAll(
+            listOf(
+                song(1, "Two", artist = "Band", trackNumber = 2),
+                song(2, "One", artist = "band", trackNumber = 1),
+                song(3, "Untagged", artist = "BAND"),
+                song(4, "Other", artist = "Someone else", trackNumber = 1),
+                song(5, "Nobody's", artist = null),
+            ),
+        )
+
+        assertEquals(listOf("One", "Two", "Untagged"), dao.observeArtistSongs("Band").first().map { it.title })
+        assertEquals(listOf("Nobody's"), dao.observeArtistSongs(null).first().map { it.title })
+    }
+
+    private fun song(
+        id: Long,
+        title: String,
+        artist: String? = "Artist",
+        album: String? = "Album",
+        trackNumber: Int = 0,
+    ) = SongEntity(id, title, artist, album, 1, 1_000, trackNumber)
 }

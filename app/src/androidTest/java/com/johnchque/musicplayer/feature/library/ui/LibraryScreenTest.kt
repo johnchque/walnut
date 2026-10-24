@@ -29,6 +29,9 @@ class LibraryScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val openedArtists = mutableListOf<String?>()
+    private val playedSongs = mutableListOf<String>()
+
     private val state = LibraryUiState.Loaded(
         songs = listOf(Song(1, "Beta Tone", "Test Artist", "Test Album", 1, 95_000)),
         artists = listOf(Artist("Test Artist", songCount = 2, albumCount = 1), Artist(null, songCount = 1, albumCount = 0)),
@@ -36,7 +39,20 @@ class LibraryScreenTest {
 
     @Before
     fun setUp() {
-        composeRule.setContent { LibraryScreen(uiState = state, onSongClick = {}) }
+        composeRule.setContent {
+            LibraryScreen(uiState = state, onSongClick = { playedSongs += it.title }, onArtistClick = { openedArtists += it.name })
+        }
+    }
+
+    @Test
+    fun tappingAnArtistOpensItWithoutPlaying() {
+        composeRule.onRoot().performTouchInput { swipeLeft() }
+        composeRule.waitForIdle()
+
+        composeRule.onNodeWithText("Test Artist").performClick()
+
+        assertEquals(listOf<String?>("Test Artist"), openedArtists)
+        assertTrue(playedSongs.isEmpty())
     }
 
     @Test
