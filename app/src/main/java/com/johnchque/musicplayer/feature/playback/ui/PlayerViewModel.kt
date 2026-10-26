@@ -6,6 +6,7 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.johnchque.musicplayer.MusicPlayerApp
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
+import com.johnchque.musicplayer.feature.playback.data.PlayQueue
 import com.johnchque.musicplayer.feature.playback.data.PlayerConnection
 import kotlinx.coroutines.flow.StateFlow
 
@@ -13,6 +14,12 @@ import kotlinx.coroutines.flow.StateFlow
 class PlayerViewModel(private val playerConnection: PlayerConnection) : ViewModel() {
 
     val nowPlaying: StateFlow<NowPlaying> = playerConnection.nowPlaying
+
+    val queue: StateFlow<PlayQueue> = playerConnection.queue
+
+    fun onPlayQueueItem(index: Int) = playerConnection.playQueueItem(index)
+
+    fun onMoveQueueItem(from: Int, to: Int) = playerConnection.moveQueueItem(from, to)
 
     fun onPlayPause() = playerConnection.togglePlayPause()
 

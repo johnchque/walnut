@@ -33,6 +33,15 @@
     <string name="player_repeat_one">One song</string>
     <string name="player_open">Open Now Playing</string>
     <string name="player_close">Close Now Playing</string>
+    <string name="queue_title">Queue</string>
+    <string name="queue_up_next">Next: %1$s</string>
+    <string name="queue_last_song">Last song in the queue</string>
+    <string name="queue_position">%1$d of %2$d</string>
+    <string name="queue_open">Open queue</string>
+    <string name="queue_close">Close queue</string>
+    <string name="queue_reorder">Drag to reorder</string>
+    <string name="queue_move_up">Move up</string>
+    <string name="queue_move_down">Move down</string>
     <string name="now_playing_title">Now playing</string>
     <string name="widget_name">Music Player</string>
     <string name="widget_description">Play, pause and skip from the home screen</string>

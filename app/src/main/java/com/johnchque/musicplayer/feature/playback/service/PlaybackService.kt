@@ -56,6 +56,13 @@ class PlaybackService : MediaSessionService() {
 
         stateSaver = PlaybackStateSaver(player, container.savedPlaybackRepository, container.applicationScope)
             .also(player::addListener)
+        // Shuffle reorders the queue itself (PlayerConnection), so Media3's own hidden shuffle
+        // order stays off, even if another controller (a car, a watch) switches it on.
+        player.addListener(object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                if (shuffleModeEnabled) player.shuffleModeEnabled = false
+            }
+        })
         widgetUpdater = PlayerWidgetUpdater(this, container.applicationScope).also(player::addListener)
 
         mediaSession = MediaSession.Builder(this, player)
@@ -134,7 +141,6 @@ class PlaybackService : MediaSessionService() {
             isForPlayback: Boolean,
         ): ListenableFuture<MediaItemsWithStartPosition> = scope.future {
             val saved = savedPlayback.load() ?: throw IllegalStateException("No saved queue to resume")
-            mediaSession.player.shuffleModeEnabled = saved.shuffleEnabled
             mediaSession.player.repeatMode = saved.repeatMode
             MediaItemsWithStartPosition(saved.songs.map { it.toMediaItem() }, saved.currentIndex, saved.positionMs)
         }
@@ -144,6 +150,7 @@ class PlaybackService : MediaSessionService() {
 /** Puts this saved queue into [player] at the saved song and position, without preparing it. */
 private fun SavedQueue.loadInto(player: Player) {
     player.setMediaItems(songs.map { it.toMediaItem() }, currentIndex, positionMs)
-    player.shuffleModeEnabled = shuffleEnabled
+    // The saved order is already the shuffled one, if shuffle was on (see PlayerConnection).
+    player.shuffleModeEnabled = false
     player.repeatMode = repeatMode
 }

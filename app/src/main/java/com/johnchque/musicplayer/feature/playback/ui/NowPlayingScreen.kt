@@ -1,22 +1,26 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
 import android.os.SystemClock
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
@@ -28,13 +32,13 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
-import androidx.compose.runtime.mutableLongStateOf
-import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
@@ -48,22 +52,85 @@ import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.core.ui.AlbumArt
 import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
+import com.johnchque.musicplayer.feature.playback.data.PlayQueue
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode
 
+/** Now Playing, with the play queue in a sheet that peeks at the bottom. */
 @Composable
 fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
     val nowPlaying by viewModel.nowPlaying.collectAsStateWithLifecycle()
-    NowPlayingScreen(
-        nowPlaying = nowPlaying,
-        onCollapse = onCollapse,
-        onPlayPause = viewModel::onPlayPause,
-        onNext = viewModel::onNext,
-        onPrevious = viewModel::onPrevious,
-        onSeek = viewModel::onSeek,
-        onToggleShuffle = viewModel::onToggleShuffle,
-        onCycleRepeat = viewModel::onCycleRepeat,
-    )
+    val queue by viewModel.queue.collectAsStateWithLifecycle()
+    val queueListState = rememberLazyListState()
+    QueueSheetScaffold(
+        headerHeight = QueueHeaderHeight,
+        header = { expanded, toggle -> QueueHeader(queue, expanded, toggle) },
+        queue = {
+            // Opens at the playing song, with the one before it in view for context.
+            LaunchedEffect(Unit) { queueListState.scrollToItem((queue.currentIndex - 1).coerceAtLeast(0)) }
+            QueueList(
+                queue = queue,
+                onPlay = viewModel::onPlayQueueItem,
+                onMove = viewModel::onMoveQueueItem,
+                listState = queueListState,
+                contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+            )
+        },
+    ) { padding ->
+        NowPlayingScreen(
+            nowPlaying = nowPlaying,
+            onCollapse = onCollapse,
+            onPlayPause = viewModel::onPlayPause,
+            onNext = viewModel::onNext,
+            onPrevious = viewModel::onPrevious,
+            onSeek = viewModel::onSeek,
+            onToggleShuffle = viewModel::onToggleShuffle,
+            onCycleRepeat = viewModel::onCycleRepeat,
+            modifier = Modifier.padding(padding),
+            insetBottom = false,
+        )
+    }
 }
+
+/**
+ * The queue sheet's top bar: what plays next and where the playing song is in the queue. Tapping
+ * it opens or closes the queue (dragging it works too).
+ */
+@Composable
+private fun QueueHeader(queue: PlayQueue, expanded: Boolean, toggle: () -> Unit) {
+    val next = queue.entries.getOrNull(queue.currentIndex + 1)
+    Row(
+        modifier = Modifier
+            .fillMaxSize()
+            .clickable(
+                onClickLabel = stringResource(if (expanded) R.string.queue_close else R.string.queue_open),
+                onClick = toggle,
+            )
+            .padding(horizontal = 24.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(16.dp),
+    ) {
+        Icon(painterResource(R.drawable.ic_queue_music), contentDescription = null)
+        Column(Modifier.weight(1f)) {
+            Text(stringResource(R.string.queue_title), style = MaterialTheme.typography.titleSmall)
+            Text(
+                if (next != null) stringResource(R.string.queue_up_next, next.title) else stringResource(R.string.queue_last_song),
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (queue.currentIndex >= 0) {
+            Text(
+                stringResource(R.string.queue_position, queue.currentIndex + 1, queue.entries.size),
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+    }
+}
+
+private val QueueHeaderHeight = 64.dp
 
 @Composable
 fun NowPlayingScreen(
@@ -77,12 +144,15 @@ fun NowPlayingScreen(
     onCycleRepeat: () -> Unit,
     modifier: Modifier = Modifier,
     clock: () -> Long = SystemClock::elapsedRealtime,
+    insetBottom: Boolean = true,
 ) {
+    // The sheet already sits below the status bar; keep clear of the sides, and of the navigation
+    // bar unless something below (the queue sheet's header) already is.
+    val insets = if (insetBottom) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal
     Column(
         modifier = modifier
             .fillMaxSize()
-            // The sheet already sits below the status bar; keep clear of the sides and the navigation bar.
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom))
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
             .padding(horizontal = 24.dp, vertical = 8.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
     ) {

@@ -23,10 +23,10 @@ class AppContainer(context: Context) {
         syncState = PrefsLibrarySyncState(context),
     )
 
-    val playerConnection = PlayerConnection(context, switchTimerFor(context))
-
     /** Lives as long as the process; for work that must finish even if a screen or the service ends. */
     val applicationScope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
 
     val savedPlaybackRepository = SavedPlaybackRepository(database.savedPlaybackDao())
+
+    val playerConnection = PlayerConnection(context, switchTimerFor(context), savedPlaybackRepository, applicationScope)
 }

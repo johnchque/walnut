@@ -24,6 +24,12 @@ class SavedPlaybackRepository(private val dao: SavedPlaybackDao) {
     suspend fun saveQueue(songIds: List<Long>) = dao.replaceQueue(songIds)
 
     suspend fun saveState(state: PlaybackStateEntity) = dao.upsertState(state)
+
+    /** The queue's order from before shuffling, or null when shuffle is off. */
+    suspend fun loadShuffleOrigin(): List<Long>? = dao.getShuffleOrigin().takeIf { it.isNotEmpty() }
+
+    /** Saves the pre-shuffle order ([songIds]), or turns shuffle off with null. */
+    suspend fun saveShuffleOrigin(songIds: List<Long>?) = dao.replaceShuffleOrigin(songIds.orEmpty())
 }
 
 /**

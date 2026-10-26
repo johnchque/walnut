@@ -1,6 +1,7 @@
 // The only opt-in to experimental APIs in the app (decided 2026-10-24): Material 3's
 // BottomSheetScaffold and SheetState are @ExperimentalMaterial3Api. Keep their use inside this
-// file so a Material update only needs fixing here.
+// file so a Material update only needs fixing here. Used twice: the player sheet, and the queue
+// sheet inside Now Playing.
 @file:OptIn(ExperimentalMaterial3Api::class)
 
 package com.johnchque.musicplayer.feature.playback.ui
@@ -8,6 +9,7 @@ package com.johnchque.musicplayer.feature.playback.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
@@ -17,6 +19,7 @@ import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
@@ -28,6 +31,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
@@ -147,3 +151,68 @@ fun PlayerSheetScaffold(
 private fun collapsedAlpha(fraction: Float) = (1f - fraction * 4f).coerceIn(0f, 1f)
 
 private fun expandedAlpha(fraction: Float) = ((fraction - 0.25f) / 0.75f).coerceIn(0f, 1f)
+
+/**
+ * Now Playing's queue: a sheet whose [header] (height [headerHeight], above the navigation bar)
+ * peeks at the bottom of [content], like the mini-player does for the library. Dragging or
+ * tapping the header opens it over Now Playing; dragging down or back closes it. [queue] is only
+ * composed while the sheet is at least partly open, and gets told when it starts to show so it
+ * can scroll to the playing song.
+ */
+@Composable
+fun QueueSheetScaffold(
+    headerHeight: Dp,
+    header: @Composable (expanded: Boolean, toggle: () -> Unit) -> Unit,
+    queue: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable (PaddingValues) -> Unit,
+) {
+    val sheetState = rememberStandardBottomSheetState(
+        initialValue = SheetValue.PartiallyExpanded,
+        skipHiddenState = true,
+    )
+    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
+    val scope = rememberCoroutineScope()
+    val expanded = sheetState.targetValue == SheetValue.Expanded
+    val toggle: () -> Unit = {
+        scope.launch { if (sheetState.currentValue == SheetValue.Expanded) sheetState.partialExpand() else sheetState.expand() }
+    }
+
+    val density = LocalDensity.current
+    val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
+    val peekPx = with(density) { headerHeight.roundToPx() } + navigationBarPx
+    val peekHeight = with(density) { peekPx.toDp() }
+
+    BoxWithConstraints(modifier.fillMaxSize()) {
+        val layoutHeightPx = constraints.maxHeight
+        val collapsedOffsetPx = (layoutHeightPx - peekPx).toFloat()
+        // Composed from the first pixel of opening; nothing to build while it only peeks.
+        val showQueue by remember(collapsedOffsetPx) {
+            derivedStateOf {
+                val offset = runCatching { sheetState.requireOffset() }.getOrNull() ?: collapsedOffsetPx
+                offset < collapsedOffsetPx - 1f
+            }
+        }
+        BottomSheetScaffold(
+            scaffoldState = scaffoldState,
+            sheetPeekHeight = peekHeight,
+            sheetMaxWidth = Dp.Unspecified,
+            sheetDragHandle = null,
+            sheetShape = RectangleShape,
+            sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // Now Playing keeps the player sheet's own background.
+            containerColor = Color.Transparent,
+            sheetContent = {
+                Column(Modifier.fillMaxWidth().height(with(density) { layoutHeightPx.toDp() })) {
+                    Box(Modifier.fillMaxWidth().height(headerHeight)) { header(expanded, toggle) }
+                    if (showQueue) Box(Modifier.fillMaxWidth().weight(1f)) { queue() }
+                }
+            },
+        ) {
+            content(PaddingValues(bottom = peekHeight))
+        }
+    }
+
+    // Composed inside the player sheet, so registered after its back handler: this one goes first.
+    BackHandler(enabled = expanded) { scope.launch { sheetState.partialExpand() } }
+}

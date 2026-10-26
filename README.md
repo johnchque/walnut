@@ -1,0 +1,99 @@
+# Music Player
+
+A fast, offline music player for Android, inspired by BlackPlayer EX. It plays the music already on your phone, with no account, no streaming and no tracking. Above all it's built so that switching songs feels instant.
+
+Written in Kotlin with Jetpack Compose and Media3, for Android 16.
+
+## Features
+
+- **Library:** your music, sorted by artist or by song. Swipe between the two lists; the app opens on Artists.
+- **Artist pages:** the artist's albums as cards, then every song grouped by album, in disc and track order.
+- **Album pages:** the cover, year, song count and length, then the tracks, with "Disc 1" and "Disc 2" headings on multi-disc albums and each song's artist on compilations.
+- **Fast scrolling:** a draggable handle on the Artists list jumps through long libraries.
+- **Player:** a mini-player at the bottom that slides up into a full Now Playing screen with the album cover, a seek bar, shuffle and repeat.
+- **Queue:** slide up from the bottom of Now Playing to see what's playing next. Drag songs by their handle to reorder them, or tap one to play it. Shuffle reorders the queue itself, so the queue always shows exactly what plays next.
+- **Background playback:** controls in the notification and on the lock screen, and support for headphone and Bluetooth buttons. Playback pauses when headphones are unplugged.
+- **Picks up where you left off:** the queue and position are saved, so after a restart, or after Android closes the app, play continues from the same spot. Media buttons and Bluetooth can resume it too.
+- **Home-screen widget:** the current song with previous, play/pause and next buttons, on a transparent background that adapts its text color to your wallpaper.
+- **Library sync:** new or removed music is picked up automatically and cheaply (only when Android reports audio changes). Pull down on the Songs list to rescan.
+- **Adaptive icon:** a record on walnut that takes your launcher's shape (Pixel, Samsung and others), with a separate version for themed icons.
+
+## Requirements
+
+- An Android 16 device or emulator. The app's minimum SDK is 36.
+- Music files on the device (MP3, FLAC, AAC, Ogg and other formats Android's media scanner indexes).
+- The app asks for one permission, **Music and audio** (`READ_MEDIA_AUDIO`), to read your library.
+
+## Building
+
+1. Install a recent [Android Studio](https://developer.android.com/studio) with the Android 16 (API 36) and API 37 SDK platforms.
+2. Clone the repository and open it in Android Studio, or build from a terminal:
+
+   ```sh
+   ./gradlew :app:assembleDebug    # build
+   ./gradlew :app:installDebug     # build and install on a connected device
+   ```
+
+   The build needs JDK 17 or later. Android Studio's bundled JDK works. From a terminal on macOS:
+
+   ```sh
+   export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
+   ```
+
+### Tests
+
+```sh
+./gradlew :app:testDebugUnitTest              # unit tests
+./gradlew :app:connectedDebugAndroidTest      # instrumented tests (needs a device or emulator)
+```
+
+The instrumented tests uninstall the app when they finish, which also removes a placed home-screen widget. To keep the app installed:
+
+```sh
+./gradlew :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
+```
+
+## How it's built
+
+| Area | Technology |
+|---|---|
+| UI | Jetpack Compose with Material 3; Navigation 3 for screens |
+| Playback | Media3 ExoPlayer in a `MediaSessionService`; the UI talks to it through a `MediaController` |
+| Library | Read from Android's MediaStore and cached in Room, so the app opens straight to your music |
+| Album art | Android's own MediaStore thumbnails, cached in memory (no image library) |
+| Widget | A classic `AppWidgetProvider` with RemoteViews, updated by the playback service only when something changes |
+| Dependency injection | A small hand-written container (no Hilt) |
+
+The project is one `:app` module organized by feature (`library`, `playback`, `widget`) and by layer (`data`, `domain`, `ui`), with dependencies in a version catalog (`gradle/libs.versions.toml`).
+
+A few principles run through the code:
+
+- **Fast song switching:** taps on the same list reuse the loaded queue and seek; a new list starts the tapped song first and loads the rest once it's playing.
+- **Stable APIs only:** no experimental or unstable AndroidX/Media3 APIs, with two documented exceptions (Material 3's `BottomSheetScaffold` and Media3's playback resumption callback).
+- **Small and light:** no third-party libraries beyond AndroidX, Media3 and Kotlin's own.
+
+[`docs/PLAN.md`](docs/PLAN.md) holds the full plan, the decisions behind it and the measurements taken along the way.
+
+## Developer scripts
+
+These are in `scripts/` and need `adb`; `test-library.sh` also needs `ffmpeg`.
+
+| Script | What it does |
+|---|---|
+| `test-library.sh push [count]` | Adds a large synthetic library (default 5,000 songs) to a device, for performance testing |
+| `test-library.sh artists [count]` | Adds tagged songs by many artists (default 300), for testing the Artists list |
+| `test-library.sh remove` | Removes both test libraries |
+| `measure-switching.sh` | Measures how long song switches take |
+| `measure-tab-swipes.sh` | Measures frame times while swiping between the library tabs |
+| `measure-artist-transitions.sh` | Measures frame times while opening and closing artist pages |
+
+## Roadmap
+
+Planned next, roughly in order:
+
+- Album art in the lists, and images for artists
+- Albums and Folders tabs
+- Search
+- Release builds with R8 and a Baseline Profile, measured on real devices
+
+See [`docs/PLAN.md`](docs/PLAN.md) for details.

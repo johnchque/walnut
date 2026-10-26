@@ -49,6 +49,18 @@ class MigrationTest {
         }
     }
 
+    @Test
+    fun migrate3To4_keepsTheQueueAndAddsShuffleOrigin() {
+        helper.createDatabase(DB, 3).use { db ->
+            db.execSQL("INSERT INTO queue_items (position, songId) VALUES (0, 7)")
+        }
+
+        helper.runMigrationsAndValidate(DB, 4, true).use { db ->
+            db.query("SELECT COUNT(*) FROM queue_items").use { assertTrue(it.moveToFirst()); assertEquals(1, it.getInt(0)) }
+            db.query("SELECT COUNT(*) FROM shuffle_origin").use { assertTrue(it.moveToFirst()); assertEquals(0, it.getInt(0)) }
+        }
+    }
+
     private companion object {
         const val DB = "migration-test"
     }
