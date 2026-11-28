@@ -33,9 +33,19 @@ Original finding: `allowBackup="true"`, and `data_extraction_rules.xml` had an e
 - **Work:** add `<exclude domain="database" .../>` for `music.db`, and do the same for the `library_sync` prefs, or back up nothing at all.
 - **Also:** `backup_rules.xml` and `fullBackupContent` only apply to Android 11 and lower. With `minSdk 36` they are never used.
 
-### 3. The XML theme is light-only
+### 3. The XML theme is light-only ✅ Done 2026-11-28
 
-`themes.xml` uses `android:Theme.Material.Light.NoActionBar` and has no night variant.
+`values-night/themes.xml` now uses `android:Theme.Material.NoActionBar`. Both themes set `windowBackground` to `@color/window_background`, which follows Compose's dynamic background:
+- **Android 14+:** the same system colors Compose's `dynamicLight/DarkColorScheme` use (`system_background_light/dark`, read from the Material 3 1.4.0 source).
+- **Android 12–13:** Compose computes tones 98 and 6, which have no system resource, so the nearest system tones 99 and 10 are used instead.
+
+The splash screen uses `windowBackground`, so it matches too. Per the docs, force dark isn't applied to dark themes.
+
+Measured on the Android 16 emulator by recording a cold start and sampling a blank area of the screen:
+- **Old build, dark mode:** about 750 ms of white (`#f9f9f9`) before the app appeared.
+- **New build:** goes straight from the wallpaper to the app's background (`#0c0e10` dark, `#f8f8fc` light). The splash and the app are the same color, so nothing jumps.
+
+Original finding: `themes.xml` used `android:Theme.Material.Light.NoActionBar` and had no night variant.
 
 - **Docs:** [the splash screen uses the theme's `windowBackground`](https://developer.android.com/develop/ui/views/launch/splash-screen) by default, and [dark theme](https://developer.android.com/develop/ui/views/theming/darktheme) says to inherit from a DayNight theme.
 - **Impact:** in dark mode, the splash screen and the first frames before Compose draws are white.

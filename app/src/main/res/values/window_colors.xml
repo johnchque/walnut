@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window behind the app (light theme), matching the background of Compose's dynamic color
+     scheme. Android 12-13: Compose computes tone 98, which isn't a system color; tone 99 is the
+     closest. Android 14+ (values-v34) uses the exact system color Compose uses. -->
+<resources>
+    <color name="window_background">@android:color/system_neutral2_10</color>
+</resources>

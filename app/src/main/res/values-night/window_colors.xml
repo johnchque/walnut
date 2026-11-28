@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The window behind the app (dark theme). Android 12-13: Compose computes tone 6, which isn't a
+     system color; tone 10 is the closest. Android 14+ (values-night-v34) uses the exact one. -->
+<resources>
+    <color name="window_background">@android:color/system_neutral2_900</color>
+</resources>

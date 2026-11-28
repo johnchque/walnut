@@ -1,5 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-
-    <style name="Theme.MusicPlayer" parent="android:Theme.Material.Light.NoActionBar" />
+    <!-- Light theme; values-night/themes.xml has the dark one. The window (and so the splash
+         screen, which uses windowBackground) is painted in the color Compose draws first. -->
+    <style name="Theme.MusicPlayer" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/window_background</item>
+    </style>
 </resources>
