@@ -2,6 +2,8 @@ package com.johnchque.musicplayer.feature.library.data
 
 import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -107,6 +109,21 @@ class LibraryRepositoryTest {
         assertNull(syncState.lastFingerprint)
     }
 
+    @Test
+    fun `sync runs on the injected dispatcher, not the caller's thread`() = runTest {
+        val executor = Executors.newSingleThreadExecutor { Thread(it, "sync-dispatcher") }
+        try {
+            val offMain = LibraryRepository(scanner, dao, syncState, executor.asCoroutineDispatcher())
+            scanner.songs = listOf(song(1, "One"))
+
+            offMain.sync()
+
+            assertEquals("sync-dispatcher", scanner.scanThread)
+        } finally {
+            executor.shutdown()
+        }
+    }
+
     private fun song(id: Long, title: String) = Song(id, title, "Artist", "Album", 1, 1_000)
 
     private class FakeScanner : LibraryScanner {
@@ -114,11 +131,13 @@ class LibraryRepositoryTest {
         var songs = emptyList<Song>()
         var failure: Throwable? = null
         var scanCount = 0
+        var scanThread: String? = null
 
         override suspend fun fingerprint() = fingerprint
 
         override suspend fun scan(): List<Song> {
             scanCount++
+            scanThread = Thread.currentThread().name
             failure?.let { throw it }
             return songs
         }

@@ -72,9 +72,15 @@ Original finding: `PlaybackService.kt:92-101`.
 - **Impact:** less code to maintain. Behavior doesn't change.
 - **Work:** delete the override, after checking that the default matches what we want.
 
-### 5. Library sync compares 10k songs on the main thread
+### 5. Library sync compares 10k songs on the main thread ✅ Done 2026-11-28
 
-`LibraryRepository.sync()` runs from `viewModelScope` (Main), so `libraryChanges(...)` and `.map { toEntity() }` run on the UI thread.
+`LibraryRepository.sync()` now runs its whole body in `withContext(defaultDispatcher)`. The dispatcher is a constructor parameter that defaults to `Dispatchers.Default`, as the coroutines guide recommends ("Don't hardcode Dispatchers"). So the diff, the entity mapping and the first SharedPreferences read no longer run on the main thread.
+
+A new unit test, `sync runs on the injected dispatcher, not the caller's thread`, passes. Run against the old code, it fails: `scan()` ran on the caller's thread.
+
+On the emulator, the first sync after a fresh install and pull-to-refresh both work. Total sync time is unchanged: about 730 ms before and 715 ms after for 312 songs, three runs each, alternating.
+
+Original finding: `LibraryRepository.sync()` ran from `viewModelScope` (Main), so `libraryChanges(...)` and `.map { toEntity() }` ran on the UI thread.
 
 - **Docs:** [coroutines best practices](https://developer.android.com/kotlin/coroutines/coroutines-best-practices): "Suspend functions should be main-safe."
 - **Impact:** possible jank on resume, but only when the library actually changed.

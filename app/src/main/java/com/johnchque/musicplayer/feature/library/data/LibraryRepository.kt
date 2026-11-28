@@ -2,6 +2,9 @@ package com.johnchque.musicplayer.feature.library.data
 
 import com.johnchque.musicplayer.feature.library.domain.Artist
 import com.johnchque.musicplayer.feature.library.domain.Song
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.sync.Mutex
@@ -11,6 +14,8 @@ class LibraryRepository(
     private val scanner: LibraryScanner,
     private val songDao: SongDao,
     private val syncState: LibrarySyncState,
+    /** Runs [sync]'s comparison of the cache with the scan, which is CPU work on large libraries. */
+    private val defaultDispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) {
     private val syncMutex = Mutex()
 
@@ -34,14 +39,19 @@ class LibraryRepository(
      * Brings the cache in line with MediaStore, writing only the rows that changed. Skips the
      * scan when the music fingerprint hasn't changed since the last successful sync, so calling
      * this on every resume is cheap; [force] rescans anyway (pull-to-refresh).
+     *
+     * Main-safe: the whole sync runs on [defaultDispatcher], so comparing thousands of songs
+     * (and the first read of the saved fingerprint) never happens on the caller's main thread.
      */
-    suspend fun sync(force: Boolean = false): SyncResult = syncMutex.withLock {
-        val fingerprint = scanner.fingerprint()
-        if (!force && fingerprint == syncState.lastFingerprint) return@withLock SyncResult.Skipped
-        val changes = libraryChanges(cached = songDao.getAll(), scanned = scanner.scan().map { it.toEntity() })
-        if (!changes.isEmpty) songDao.applyChanges(changes)
-        syncState.lastFingerprint = fingerprint
-        SyncResult.Scanned(added = changes.added, updated = changes.updated, removed = changes.deletedIds.size)
+    suspend fun sync(force: Boolean = false): SyncResult = withContext(defaultDispatcher) {
+        syncMutex.withLock {
+            val fingerprint = scanner.fingerprint()
+            if (!force && fingerprint == syncState.lastFingerprint) return@withLock SyncResult.Skipped
+            val changes = libraryChanges(cached = songDao.getAll(), scanned = scanner.scan().map { it.toEntity() })
+            if (!changes.isEmpty) songDao.applyChanges(changes)
+            syncState.lastFingerprint = fingerprint
+            SyncResult.Scanned(added = changes.added, updated = changes.updated, removed = changes.deletedIds.size)
+        }
     }
 }
 
