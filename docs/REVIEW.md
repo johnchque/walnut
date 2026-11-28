@@ -169,7 +169,23 @@ The current song is shown only by color and bold in `SongRow`, `TrackRow` and `Q
 - **Docs:** the [Compose accessibility steps](https://developer.android.com/develop/ui/compose/accessibility/key-steps) say to use semantics to describe states.
 - **Work:** add `stateDescription` or `selected` to those rows, and remove the handle's label.
 
-### 11. Closing the player or queue with back has no predictive animation
+### 11. Closing the player or queue with back has no predictive animation ✅ Done 2026-11-28
+
+**What was built:** in `PlayerSheet.kt`, both sheets (Now Playing and the queue inside it) now use `PredictiveBackHandler`. It's stable and not deprecated in activity-compose 1.13.0, and it uses the same NavigationEvent dispatcher and last-composed-wins order as `BackHandler`, so the queue still closes before the player.
+
+**The motion** copies Material 3's `ModalBottomSheet` (read in the 1.4.0 source):
+- the gesture progress goes through Material's easing, `CubicBezierEasing(0.1, 0.1, 0, 1)`;
+- the sheet shrinks by up to 48 dp in width and 24 dp in height about its bottom centre, with the content counter-scaled to keep its proportions;
+- release closes the sheet, cancel springs it back, and a plain back press just closes it.
+
+**Background change:** the scaffold's sheet container is now transparent, with the same color (`BottomSheetDefaults.ContainerColor` / `surfaceContainerHigh`) and 1 dp shadow drawn inside the shrinking layer. That way the screen behind shows around the shrinking sheet, as in Material, rather than a frame of the sheet's own color.
+
+**Checked on the emulator** with gesture navigation, holding a back swipe partway:
+- The player shrinks with the library visible around it; the queue shrinks with Now Playing around it.
+- Releasing closes the player, or only the queue when it's open. A cancelled swipe closes nothing, and the back key still closes the player.
+- **At rest:** pixel-identical to the same code without this change, apart from the sheet's top-edge shadow row (at most 5/255 in one channel).
+
+Original finding:
 
 `PlayerSheet.kt:146` and `:217` use a plain `BackHandler`.
 

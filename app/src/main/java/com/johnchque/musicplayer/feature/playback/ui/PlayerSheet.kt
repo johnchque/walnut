@@ -6,7 +6,11 @@
 
 package com.johnchque.musicplayer.feature.playback.ui
 
-import androidx.activity.compose.BackHandler
+import androidx.activity.compose.PredictiveBackHandler
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
+import androidx.compose.animation.core.CubicBezierEasing
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -17,6 +21,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.statusBars
+import androidx.compose.material3.BottomSheetDefaults
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.MaterialTheme
@@ -30,9 +35,13 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.GraphicsLayerScope
 import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.clearAndSetSemantics
@@ -40,6 +49,7 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.navigationevent.compose.LocalNavigationEventDispatcherOwner
 import androidx.navigationevent.compose.rememberNavigationEventDispatcherOwner
+import kotlin.math.min
 import kotlinx.coroutines.launch
 
 /**
@@ -69,6 +79,7 @@ fun PlayerSheetScaffold(
     val scope = rememberCoroutineScope()
     val expand: () -> Unit = { scope.launch { sheetState.expand() } }
     val collapse: () -> Unit = { scope.launch { sheetState.partialExpand() } }
+    val backProgress = remember { Animatable(0f) }
 
     val density = LocalDensity.current
     val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
@@ -113,21 +124,36 @@ fun PlayerSheetScaffold(
             sheetDragHandle = null,
             // Square corners, so the mini-player sits flush like a bottom bar.
             sheetShape = RectangleShape,
+            // The sheet's colour and shadow are drawn below, inside the layer that shrinks during a
+            // back gesture, so what's behind the sheet shows around it rather than a frame of
+            // the sheet's own colour. At rest it looks exactly as Material's defaults.
+            sheetContainerColor = Color.Transparent,
+            sheetContentColor = MaterialTheme.colorScheme.onSurface,
+            sheetShadowElevation = 0.dp,
             sheetContent = {
-                Box(Modifier.fillMaxWidth().height(sheetBodyHeight)) {
-                    if (showExpanded) {
-                        Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha(openFraction()) }) {
-                            expandedContent(collapse)
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(sheetBodyHeight)
+                        .predictiveBackSheet { backProgress.value }
+                        .shadow(BottomSheetDefaults.Elevation, RectangleShape)
+                        .background(BottomSheetDefaults.ContainerColor),
+                ) {
+                    Box(Modifier.fillMaxSize().predictiveBackContent { backProgress.value }) {
+                        if (showExpanded) {
+                            Box(Modifier.fillMaxSize().graphicsLayer { alpha = expandedAlpha(openFraction()) }) {
+                                expandedContent(collapse)
+                            }
                         }
-                    }
-                    if (showCollapsed) {
-                        Box(
-                            Modifier
-                                .fillMaxWidth()
-                                .height(collapsedHeight)
-                                .graphicsLayer { alpha = collapsedAlpha(openFraction()) },
-                        ) {
-                            collapsedContent(expand)
+                        if (showCollapsed) {
+                            Box(
+                                Modifier
+                                    .fillMaxWidth()
+                                    .height(collapsedHeight)
+                                    .graphicsLayer { alpha = collapsedAlpha(openFraction()) },
+                            ) {
+                                collapsedContent(expand)
+                            }
                         }
                     }
                 }
@@ -142,8 +168,9 @@ fun PlayerSheetScaffold(
         }
     }
 
-    // Back closes the sheet. [content]'s own back handling is off meanwhile (see above).
-    BackHandler(enabled = sheetOpen) { collapse() }
+    // Back closes the sheet, with a predictive preview. [content]'s own back handling is off
+    // meanwhile (see above).
+    SheetPredictiveBackHandler(enabled = sheetOpen, progress = backProgress, onBack = collapse)
 }
 
 // The mini-player is gone by a quarter of the way open; the full player fades in after that,
@@ -177,6 +204,7 @@ fun QueueSheetScaffold(
     val toggle: () -> Unit = {
         scope.launch { if (sheetState.currentValue == SheetValue.Expanded) sheetState.partialExpand() else sheetState.expand() }
     }
+    val backProgress = remember { Animatable(0f) }
 
     val density = LocalDensity.current
     val navigationBarPx = WindowInsets.navigationBars.getBottom(density)
@@ -199,13 +227,25 @@ fun QueueSheetScaffold(
             sheetMaxWidth = Dp.Unspecified,
             sheetDragHandle = null,
             sheetShape = RectangleShape,
-            sheetContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            // Colour and shadow drawn inside the shrinking layer below, as for the player sheet.
+            sheetContainerColor = Color.Transparent,
+            sheetContentColor = MaterialTheme.colorScheme.onSurface,
+            sheetShadowElevation = 0.dp,
             // Now Playing keeps the player sheet's own background.
             containerColor = Color.Transparent,
             sheetContent = {
-                Column(Modifier.fillMaxWidth().height(with(density) { layoutHeightPx.toDp() })) {
-                    Box(Modifier.fillMaxWidth().height(headerHeight)) { header(expanded, toggle) }
-                    if (showQueue) Box(Modifier.fillMaxWidth().weight(1f)) { queue() }
+                Box(
+                    Modifier
+                        .fillMaxWidth()
+                        .height(with(density) { layoutHeightPx.toDp() })
+                        .predictiveBackSheet { backProgress.value }
+                        .shadow(BottomSheetDefaults.Elevation, RectangleShape)
+                        .background(MaterialTheme.colorScheme.surfaceContainerHigh),
+                ) {
+                    Column(Modifier.fillMaxSize().predictiveBackContent { backProgress.value }) {
+                        Box(Modifier.fillMaxWidth().height(headerHeight)) { header(expanded, toggle) }
+                        if (showQueue) Box(Modifier.fillMaxWidth().weight(1f)) { queue() }
+                    }
                 }
             },
         ) {
@@ -214,5 +254,64 @@ fun QueueSheetScaffold(
     }
 
     // Composed inside the player sheet, so registered after its back handler: this one goes first.
-    BackHandler(enabled = expanded) { scope.launch { sheetState.partialExpand() } }
+    SheetPredictiveBackHandler(enabled = expanded, progress = backProgress) {
+        scope.launch { sheetState.partialExpand() }
+    }
 }
+
+/**
+ * Back closes a sheet, previewed as Material's own sheets do (`ModalBottomSheet`): while the back
+ * gesture is in progress the sheet shrinks a little towards its bottom edge ([predictiveBackSheet]),
+ * releasing closes it ([onBack]) and cancelling springs it back. [progress] is the gesture's
+ * progress through Material's predictive back easing, 0..1. A plain back press just calls [onBack].
+ */
+@Composable
+private fun SheetPredictiveBackHandler(
+    enabled: Boolean,
+    progress: Animatable<Float, AnimationVector1D>,
+    onBack: () -> Unit,
+) {
+    val scope = rememberCoroutineScope()
+    val currentOnBack by rememberUpdatedState(onBack)
+    PredictiveBackHandler(enabled) { events ->
+        try {
+            events.collect { progress.snapTo(PredictiveBackEasing.transform(it.progress)) }
+            currentOnBack()
+        } finally {
+            // Completed or cancelled, the sheet goes back to full size (as it closes, if completed).
+            scope.launch { progress.animateTo(0f) }
+        }
+    }
+}
+
+/**
+ * The sheet's part of the predictive back preview: up to [SheetBackShrinkX] narrower and
+ * [SheetBackShrinkY] shorter at full progress, about its bottom centre (Material's values).
+ */
+private fun Modifier.predictiveBackSheet(progress: () -> Float) = graphicsLayer {
+    val p = progress()
+    if (p > 0f && size.width > 0f && size.height > 0f) {
+        scaleX = sheetBackScaleX(p)
+        scaleY = sheetBackScaleY(p)
+        transformOrigin = TransformOrigin(0.5f, 1f)
+    }
+}
+
+/** The content's part: undoes the sheet's extra vertical squash, so the content keeps its proportions. */
+private fun Modifier.predictiveBackContent(progress: () -> Float) = graphicsLayer {
+    val p = progress()
+    if (p > 0f && size.width > 0f && size.height > 0f) {
+        scaleY = sheetBackScaleX(p) / sheetBackScaleY(p)
+        transformOrigin = TransformOrigin(0.5f, 0f)
+    }
+}
+
+private fun GraphicsLayerScope.sheetBackScaleX(p: Float) = 1f - min(SheetBackShrinkX.toPx(), size.width) * p / size.width
+
+private fun GraphicsLayerScope.sheetBackScaleY(p: Float) = 1f - min(SheetBackShrinkY.toPx(), size.height) * p / size.height
+
+private val SheetBackShrinkX = 48.dp
+private val SheetBackShrinkY = 24.dp
+
+/** Material's easing for predictive back progress. */
+private val PredictiveBackEasing = CubicBezierEasing(0.1f, 0.1f, 0f, 1f)

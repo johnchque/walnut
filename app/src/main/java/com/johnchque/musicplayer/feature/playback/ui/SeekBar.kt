@@ -1,5 +1,8 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.spring
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Spacer
@@ -25,7 +28,8 @@ import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 
 /**
- * A seek bar that can follow playback every frame cheaply: [progress] (0..1) is read only while
+ * A seek bar drawn as a rounded line with no knob, which thickens while it's dragged so the finger
+ * has something to hold on to. It can follow playback every frame cheaply: [progress] (0..1) is read only while
  * drawing, so a moving position redraws the bar without recomposing anything. Material 3's
  * `Slider` takes its value during composition, so it would recompose on every frame.
  *
@@ -50,6 +54,11 @@ fun SeekBar(
     val isRtl = LocalLayoutDirection.current == LayoutDirection.Rtl
     val scrub by rememberUpdatedState(onScrub)
     val scrubFinished by rememberUpdatedState(onScrubFinished)
+    val trackHeight by animateDpAsState(
+        targetValue = if (isScrubbing) TrackHeightScrubbing else TrackHeight,
+        animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy, stiffness = Spring.StiffnessMediumLow),
+        label = "seekBarThickness",
+    )
 
     Spacer(
         modifier
@@ -71,13 +80,13 @@ fun SeekBar(
             .pointerInput(enabled, isRtl) {
                 if (!enabled) return@pointerInput
                 detectTapGestures { offset ->
-                    scrub(fractionAt(offset.x, size.width.toFloat(), TrackInset.toPx(), isRtl))
+                    scrub(fractionAt(offset.x, size.width.toFloat(), TouchInset.toPx(), isRtl))
                     scrubFinished()
                 }
             }
             .pointerInput(enabled, isRtl) {
                 if (!enabled) return@pointerInput
-                val inset = TrackInset.toPx()
+                val inset = TouchInset.toPx()
                 detectHorizontalDragGestures(
                     onDragStart = { offset -> scrub(fractionAt(offset.x, size.width.toFloat(), inset, isRtl)) },
                     onDragEnd = { scrubFinished() },
@@ -88,16 +97,17 @@ fun SeekBar(
                 }
             }
             .drawBehind {
-                val inset = TrackInset.toPx()
+                // Half the line's current thickness: the rounded ends then reach exactly to the edges,
+                // in line with whatever sits above and below the bar, thin or thickened.
+                val inset = trackHeight.toPx() / 2f
                 val start = Offset(if (isRtl) size.width - inset else inset, size.height / 2)
                 val end = Offset(if (isRtl) inset else size.width - inset, size.height / 2)
                 val fraction = progress().coerceIn(0f, 1f)
-                val thumb = Offset(start.x + (end.x - start.x) * fraction, start.y)
-                val trackWidth = TrackHeight.toPx()
+                val reached = Offset(start.x + (end.x - start.x) * fraction, start.y)
+                val trackWidth = trackHeight.toPx()
                 drawLine(inactiveColor, start, end, trackWidth, StrokeCap.Round)
-                drawLine(activeColor, start, thumb, trackWidth, StrokeCap.Round)
-                val radius = if (isScrubbing) ThumbRadiusScrubbing else ThumbRadius
-                drawCircle(activeColor, radius.toPx(), thumb)
+                // At zero the round caps still draw a dot, so the start of the song stays visible.
+                drawLine(activeColor, start, reached, trackWidth, StrokeCap.Round)
             },
     )
 }
@@ -108,9 +118,8 @@ private fun fractionAt(x: Float, width: Float, inset: Float, isRtl: Boolean): Fl
     return if (isRtl) 1f - fraction else fraction
 }
 
-private val TrackHeight = 4.dp
-private val ThumbRadius = 6.dp
-private val ThumbRadiusScrubbing = 9.dp
+private val TrackHeight = 7.dp
+private val TrackHeightScrubbing = 12.dp
 
-/** Keeps the thumb inside the bar's bounds at either end. */
-private val TrackInset = ThumbRadiusScrubbing
+/** Where touches map to 0 and 1: the resting line's ends. (Thickened, they're up to 2.5 dp further out.) */
+private val TouchInset = TrackHeight / 2

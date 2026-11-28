@@ -15,13 +15,13 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -33,12 +33,12 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
-import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
@@ -51,14 +51,17 @@ import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.core.ui.AlbumArt
@@ -66,6 +69,7 @@ import com.johnchque.musicplayer.core.ui.formatDuration
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.PlayQueue
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode
+import kotlinx.coroutines.delay
 
 /** Now Playing, with the play queue in a sheet that peeks at the bottom. */
 @Composable
@@ -256,7 +260,7 @@ private fun NowPlayingContent(
             Modifier
                 .fillMaxWidth()
                 .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
-                .padding(horizontal = 24.dp)
+                .padding(horizontal = PlayerGutter)
                 .padding(top = 24.dp, bottom = 24.dp),
         ) {
             SongInfo(nowPlaying)
@@ -286,6 +290,9 @@ private fun Modifier.overlapNext(overlap: Dp) = layout { measurable, constraints
 }
 
 private val HeroOverlap = 48.dp
+
+/** The side margin of everything under the cover. */
+private val PlayerGutter = 30.dp
 
 /** Collapse button and title over the top of the art, on a scrim so they read over any cover. */
 @Composable
@@ -331,7 +338,7 @@ private fun Modifier.fadeOutBottom() = this
         }
     }
 
-private const val HeroFadeFraction = 0.35f
+private const val HeroFadeFraction = 0.42f
 
 /**
  * Full width and as tall as it is wide, but no taller than the space left over: on short screens
@@ -349,13 +356,13 @@ private fun SongInfo(nowPlaying: NowPlaying) {
     Column(Modifier.fillMaxWidth()) {
         Text(
             nowPlaying.title.orEmpty(),
-            style = MaterialTheme.typography.headlineSmall,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize),
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
         Text(
             nowPlaying.artist ?: stringResource(R.string.unknown_artist),
-            style = MaterialTheme.typography.titleMedium,
+            style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize, fontWeight = FontWeight.W500),
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -372,11 +379,14 @@ private fun SongInfo(nowPlaying: NowPlaying) {
     }
 }
 
+/** Title and artist at one size, a step under `titleLarge`'s 22 sp so long names fit better. */
+private val SongInfoTextSize = 20.sp
+
 /**
  * Elapsed/remaining times and the seek bar, extrapolated from the player's last
- * [PositionSnapshot]. While playing, a frame loop advances the bar; only drawing reads the
- * per-frame position, so the bar glides without recomposing. The time labels recompose once
- * a second. A song change resets the bar in the same update as the title, and after a seek the
+ * [PositionSnapshot]. While playing, the bar is advanced only when it would move a whole pixel
+ * (or the time ticks over), and only drawing reads the position, so it moves without recomposing
+ * and without producing a frame per display refresh. The time labels recompose once a second. A song change resets the bar in the same update as the title, and after a seek the
  * bar holds the chosen position until the player confirms it.
  */
 @Composable
@@ -386,6 +396,7 @@ private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: 
     var nowMs by remember { mutableLongStateOf(clock()) }
     var scrubFraction by remember { mutableStateOf<Float?>(null) }
     var heldFraction by remember { mutableStateOf<Float?>(null) }
+    var barWidthPx by remember { mutableIntStateOf(0) }
 
     fun liveFraction(): Float {
         val duration = durationMs
@@ -400,8 +411,13 @@ private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: 
     LaunchedEffect(nowPlaying.position) {
         heldFraction = null // the player has reported again, so it knows about any seek
         nowMs = clock()
-        if (nowPlaying.position.isAdvancing) {
-            while (true) withFrameMillis { nowMs = clock() }
+        val position = nowPlaying.position
+        // Wakes only when the bar moves a whole pixel or the time ticks over to the next second,
+        // not on every frame: in between, a redraw would look exactly the same. For a typical song
+        // that's a few redraws a second instead of 60-120, and the app can idle in between.
+        while (position.isAdvancing) {
+            delay(position.msUntilVisibleChange(nowMs, durationMs, barWidthPx))
+            nowMs = clock()
         }
     }
 
@@ -424,16 +440,24 @@ private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: 
             enabled = nowPlaying.durationMs > 0,
             accessibilityProgress = if (nowPlaying.durationMs > 0) shownMs.toFloat() / nowPlaying.durationMs else 0f,
             stateDescription = elapsedText,
+            modifier = Modifier.onSizeChanged { barWidthPx = it.width },
         )
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-            Text(elapsedText, style = MaterialTheme.typography.labelMedium)
+        // Pulled up under the bar (its 48 dp touch area is mostly space around a thin line), in the
+        // secondary colour. The times take no touches, so the bar under them still does.
+        Row(Modifier.fillMaxWidth().offset(y = -TimesLift), horizontalArrangement = Arrangement.SpaceBetween) {
+            val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
+            Text(elapsedText, style = MaterialTheme.typography.labelMedium, color = timeColor)
             Text(
                 "-${formatDuration(nowPlaying.durationMs - shownMs)}",
                 style = MaterialTheme.typography.labelMedium,
+                color = timeColor,
             )
         }
     }
 }
+
+/** Puts the times 8 dp below the bar's centre line instead of under its whole 48 dp touch area. */
+private val TimesLift = 16.dp
 
 @Composable
 private fun Controls(
@@ -456,18 +480,19 @@ private fun Controls(
                 tint = activeTint(nowPlaying.shuffleEnabled),
             )
         }
-        IconButton(onClick = onPrevious) {
-            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.player_previous))
+        IconButton(onClick = onPrevious, modifier = Modifier.size(SkipButtonSize)) {
+            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.player_previous), Modifier.size(SkipIconSize))
         }
-        FilledIconButton(onClick = onPlayPause, modifier = Modifier.size(72.dp)) {
+        // A large bare glyph, no filled circle behind it.
+        IconButton(onClick = onPlayPause, modifier = Modifier.size(PlayButtonSize)) {
             if (nowPlaying.isPlaying) {
-                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.player_pause), Modifier.size(36.dp))
+                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.player_pause), Modifier.size(PlayIconSize))
             } else {
-                Icon(painterResource(R.drawable.ic_play), stringResource(R.string.player_play), Modifier.size(36.dp))
+                Icon(painterResource(R.drawable.ic_play), stringResource(R.string.player_play), Modifier.size(PlayIconSize))
             }
         }
-        IconButton(onClick = onNext, enabled = nowPlaying.hasNext) {
-            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.player_next))
+        IconButton(onClick = onNext, enabled = nowPlaying.hasNext, modifier = Modifier.size(SkipButtonSize)) {
+            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.player_next), Modifier.size(SkipIconSize))
         }
         val repeatState = stringResource(
             when (nowPlaying.repeatMode) {
@@ -485,6 +510,11 @@ private fun Controls(
         }
     }
 }
+
+private val PlayButtonSize = 88.dp
+private val PlayIconSize = 64.dp
+private val SkipButtonSize = 64.dp
+private val SkipIconSize = 40.dp
 
 @Composable
 private fun activeTint(active: Boolean) =
