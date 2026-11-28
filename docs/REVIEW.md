@@ -86,14 +86,24 @@ Original finding: `LibraryRepository.sync()` ran from `viewModelScope` (Main), s
 - **Impact:** possible jank on resume, but only when the library actually changed.
 - **Work:** wrap the diff in `withContext(Dispatchers.Default)`, ideally with the dispatcher injected.
 
-### 6. The library UI state rebuilds on every player event
+### 6. The library UI state rebuilds on every player event ❌ Not doing (2026-11-28)
 
-From reading the code, not a doc rule. `LibraryViewModel.uiState` (`LibraryViewModel.kt:50-61`) combines the whole `nowPlaying` flow.
+**Why not:** the problem described here doesn't really exist. When you play, pause or seek, the app does build a new library state, but it reuses the exact same song list. Checking whether a list is the same as itself is instant (about 0.0002 ms for 10,000 songs, measured on the desktop JVM, not on a device). Because nothing really changed, `StateFlow` doesn't pass the new state on, and the library screen doesn't redraw. The suggested fix would make no noticeable difference.
 
-- **Impact:** every play, pause or seek builds a new `Loaded(songs, …)`. `StateFlow` then compares the full 10k-song list on the main thread to decide whether anything changed.
-- **Work:** feed it `nowPlaying.map { it.songId }.distinctUntilChanged()`, which is the same thing `currentSongId` already does.
+**Details:**
+- `StateFlow` drops a new value when it `equals` the old one. Its source says values are "conflated using `Any.equals`".
+- `combine` hands over the same `songs` and `artists` list objects until Room emits new ones, which only happens when the table changes.
 
-### 7. Template leftovers
+Original finding: `LibraryViewModel.uiState` (`LibraryViewModel.kt:50-61`) combines the whole `nowPlaying` flow, so it was thought that every player event made `StateFlow` compare the full 10k-song list on the main thread. The suggested fix was to feed it only `nowPlaying.map { it.songId }.distinctUntilChanged()`.
+
+### 7. Template leftovers ✅ Done 2026-11-28
+
+- **`Theme.kt`:** now always uses the device's dynamic colors and Material's default type scale. Dynamic color is always available from Android 12, so the `dynamicColor` parameter, the `SDK_INT` check and the purple fallback schemes are gone.
+- **Deleted, with approval:** `Color.kt`, `Type.kt`, `values/colors.xml`, `ExampleUnitTest.kt` and `ExampleInstrumentedTest.kt`.
+- **`bodyLarge`:** the template's version lacked Material's `lineHeightStyle`, so switching to the default could have moved list titles. Screenshots of the Songs list on the old and new builds are pixel-identical in the list area (4 differing bytes in the whole screen below the status bar), so in practice nothing moved.
+- **Lint:** down from 26 to 17 issues. The unused colors and `ObsoleteSdkInt` are gone.
+
+Original finding:
 
 - `Theme.kt:44` has an `SDK_INT >= S` check that is always true with `minSdk 36`.
 - `Color.kt` and `colors.xml` still have the template purple and teal colors.
