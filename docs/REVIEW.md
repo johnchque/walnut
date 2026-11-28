@@ -18,9 +18,15 @@ Within each group, items run roughly from easiest to hardest. Nothing here has b
 - **Impact:** Google lists faster startup, less memory, better rendering and runtime performance, and fewer ANRs. This is probably the biggest single win for how fast the app feels.
 - **Work:** flip the flag, then test a release build. The libraries ship their own keep rules, and `keepRules/rules.keep` already exists.
 
-### 2. Backup rules are still the template, so the whole database is backed up
+### 2. Backup rules are still the template, so the whole database is backed up ✅ Done 2026-11-28
 
-`allowBackup="true"`, and `data_extraction_rules.xml` has an empty `<cloud-backup>`.
+`data_extraction_rules.xml` now excludes `music.db` (plus its `-wal`, `-shm` and `-journal` files, since paths take no wildcards) and `library_sync.xml`, from both `<cloud-backup>` and `<device-transfer>`. `allowBackup` stays `true`, so any files added later (such as settings) are still backed up. Checked on the emulator using the steps in Google's [testing guide](https://developer.android.com/identity/data/testingbackup):
+- **Before:** a reinstall restored all four files.
+- **After:** cloud backup and device-to-device transfer carry only profileinstaller's `profileInstalled` marker. A reinstall starts empty and syncs the library from MediaStore.
+
+Still open: `backup_rules.xml` and `android:fullBackupContent` only apply to Android 11 and lower, so they're never used.
+
+Original finding: `allowBackup="true"`, and `data_extraction_rules.xml` had an empty `<cloud-backup>`.
 
 - **Docs:** [Auto Backup](https://developer.android.com/identity/data/autobackup) includes databases and shared prefs by default. Google says to exclude "files that have device-specific identifiers."
 - **Impact:** `music.db` stores MediaStore IDs, which are specific to one device. After a restore or a move to a new phone, the saved queue in `queue_items` points at IDs that can match different songs there. Resume could then play the wrong tracks, or the library could show songs that don't exist until the first sync.

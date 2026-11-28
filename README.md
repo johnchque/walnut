@@ -2,7 +2,7 @@
 
 A fast, offline music player for Android, inspired by BlackPlayer EX. It plays the music already on your phone, with no account, no streaming and no tracking. Above all it's built so that switching songs feels instant.
 
-Written in Kotlin with Jetpack Compose and Media3, for Android 16.
+Written in Kotlin with Jetpack Compose and Media3, for Android 12 and newer.
 
 ## Features
 
@@ -20,13 +20,14 @@ Written in Kotlin with Jetpack Compose and Media3, for Android 16.
 
 ## Requirements
 
-- An Android 16 device or emulator. The app's minimum SDK is 36.
+- A device or emulator running Android 12 or newer. The app's minimum SDK is 31.
+  - **Note:** the app has only been tested on Android 16. It should work on Android 12 to 15: lint finds no APIs newer than Android 12 used without a version check. But the Android 12 storage-permission path and other behavior on those versions haven't been tried on a device yet.
 - Music files on the device (MP3, FLAC, AAC, Ogg and other formats Android's media scanner indexes).
-- The app asks for one permission, **Music and audio** (`READ_MEDIA_AUDIO`), to read your library.
+- The app asks for one permission to read your library: **Music and audio** (`READ_MEDIA_AUDIO`) on Android 13 and newer, or storage access (`READ_EXTERNAL_STORAGE`) on Android 12.
 
 ## Building
 
-1. Install a recent [Android Studio](https://developer.android.com/studio) with the Android 16 (API 36) and API 37 SDK platforms.
+1. Install a recent [Android Studio](https://developer.android.com/studio) with the API 37 SDK platform, which the app compiles against.
 2. Clone the repository and open it in Android Studio, or build from a terminal:
 
    ```sh

@@ -1,19 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?><!--
-   Sample data extraction rules file; uncomment and customize as necessary.
-   See https://developer.android.com/about/versions/12/backup-restore#xml-changes
-   for details.
+   Backup and device-transfer rules (Android 12+).
+   See https://developer.android.com/identity/data/autobackup
+
+   Everything the app stores today is tied to this device's MediaStore: the song cache and the
+   saved queue in music.db use MediaStore IDs, which differ on another device or after a reset,
+   and library_sync.xml holds this device's MediaStore fingerprint. Restored elsewhere, the queue
+   would point at other songs. So none of it is backed up or transferred; a fresh install rebuilds
+   the library from MediaStore. Paths take no wildcards, so SQLite's side files are listed too.
+   New files (e.g. user settings) are still backed up unless excluded here.
 -->
 <data-extraction-rules>
     <cloud-backup>
-        <!-- TODO: Use <include> and <exclude> to control what is backed up.
-        <include .../>
-        <exclude .../>
-        -->
+        <exclude domain="database" path="music.db" />
+        <exclude domain="database" path="music.db-wal" />
+        <exclude domain="database" path="music.db-shm" />
+        <exclude domain="database" path="music.db-journal" />
+        <exclude domain="sharedpref" path="library_sync.xml" />
     </cloud-backup>
-    <!--
     <device-transfer>
-        <include .../>
-        <exclude .../>
+        <exclude domain="database" path="music.db" />
+        <exclude domain="database" path="music.db-wal" />
+        <exclude domain="database" path="music.db-shm" />
+        <exclude domain="database" path="music.db-journal" />
+        <exclude domain="sharedpref" path="library_sync.xml" />
     </device-transfer>
-    -->
 </data-extraction-rules>
