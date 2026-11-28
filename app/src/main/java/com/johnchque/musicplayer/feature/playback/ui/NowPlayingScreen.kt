@@ -1,15 +1,17 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
+import android.net.Uri
 import android.os.SystemClock
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -18,10 +20,8 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilledIconButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -30,6 +30,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -41,11 +42,23 @@ import androidx.compose.runtime.setValue
 import androidx.compose.runtime.withFrameMillis
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.johnchque.musicplayer.R
@@ -146,48 +159,189 @@ fun NowPlayingScreen(
     clock: () -> Long = SystemClock::elapsedRealtime,
     insetBottom: Boolean = true,
 ) {
-    // The sheet already sits below the status bar; keep clear of the sides, and of the navigation
-    // bar unless something below (the queue sheet's header) already is.
+    // The sheet already sits below the status bar. The art runs edge to edge; everything else keeps
+    // clear of the sides, and of the navigation bar unless something below (the queue sheet's
+    // header) already is.
     val insets = if (insetBottom) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal
-    Column(
-        modifier = modifier
-            .fillMaxSize()
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
-            .padding(horizontal = 24.dp, vertical = 8.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-    ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            IconButton(onClick = onCollapse) {
-                Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.player_close))
-            }
-            Text(
-                stringResource(R.string.now_playing_title),
-                style = MaterialTheme.typography.titleMedium,
-                modifier = Modifier.padding(start = 8.dp),
-            )
-        }
-
-        Spacer(Modifier.weight(1f))
-        AlbumArt(
-            artworkUri = nowPlaying.artworkUri,
-            shape = RoundedCornerShape(16.dp),
-            modifier = Modifier.widthIn(max = 360.dp).fillMaxWidth().aspectRatio(1f),
-        )
-        Spacer(Modifier.weight(1f))
-
-        SongInfo(nowPlaying)
-        Spacer(Modifier.height(16.dp))
-        SongProgress(nowPlaying = nowPlaying, onSeek = onSeek, clock = clock)
-        Controls(
+    Box(modifier.fillMaxSize()) {
+        BlurredBackdrop(nowPlaying.artworkUri)
+        NowPlayingContent(
             nowPlaying = nowPlaying,
+            onCollapse = onCollapse,
             onPlayPause = onPlayPause,
             onNext = onNext,
             onPrevious = onPrevious,
+            onSeek = onSeek,
             onToggleShuffle = onToggleShuffle,
             onCycleRepeat = onCycleRepeat,
+            clock = clock,
+            insets = insets,
         )
-        Spacer(Modifier.height(24.dp))
     }
+}
+
+/**
+ * The art, heavily blurred, filling the screen behind Now Playing, under a surface-colored scrim
+ * so the theme's text colors stay readable over any cover.
+ *
+ * The art is mirrored top to bottom (not rotated), so the backdrop doesn't simply repeat the
+ * hero art behind it.
+ *
+ * The blur runs on a small copy of the art that's then scaled up, so the GPU blurs a few thousand
+ * pixels instead of the whole screen, and the decode is served from the hero art's cache entry.
+ */
+@Composable
+private fun BlurredBackdrop(artworkUri: Uri?) {
+    Box(Modifier.fillMaxSize().clipToBounds()) {
+        AlbumArt(
+            artworkUri = artworkUri,
+            shape = RectangleShape,
+            showPlaceholderIcon = false,
+            modifier = Modifier.scaledToCover(mirrorVertically = true).size(BackdropArtSize).blur(BackdropBlurRadius),
+        )
+        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = BackdropScrimAlpha)))
+    }
+}
+
+/**
+ * Lays the content out at its own size, then scales it about its center until it covers the
+ * parent, optionally mirrored top to bottom.
+ */
+private fun Modifier.scaledToCover(mirrorVertically: Boolean = false) = layout { measurable, constraints ->
+    val placeable = measurable.measure(Constraints())
+    val width = constraints.maxWidth
+    val height = constraints.maxHeight
+    val scale = maxOf(width.toFloat() / placeable.width, height.toFloat() / placeable.height)
+    layout(width, height) {
+        placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
+            scaleX = scale
+            scaleY = if (mirrorVertically) -scale else scale
+        }
+    }
+}
+
+private val BackdropArtSize = 48.dp
+private val BackdropBlurRadius = 6.dp
+private const val BackdropScrimAlpha = 0.45f
+
+@Composable
+private fun NowPlayingContent(
+    nowPlaying: NowPlaying,
+    onCollapse: () -> Unit,
+    onPlayPause: () -> Unit,
+    onNext: () -> Unit,
+    onPrevious: () -> Unit,
+    onSeek: (Long) -> Unit,
+    onToggleShuffle: () -> Unit,
+    onCycleRepeat: () -> Unit,
+    clock: () -> Long,
+    insets: WindowInsetsSides,
+) {
+    // Spare height is split between the gap below the art and the gap below the controls (the
+    // empty Spacer at the end), so the song info sits close under the art on tall screens too.
+    Column(
+        modifier = Modifier.fillMaxSize(),
+        verticalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Box(Modifier.fillMaxWidth().weight(1f, fill = false).overlapNext(HeroOverlap)) {
+            AlbumArt(
+                artworkUri = nowPlaying.artworkUri,
+                shape = RectangleShape,
+                modifier = Modifier.squareUpToMaxHeight().fadeOutBottom(),
+            )
+            HeroTopBar(onCollapse, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+        }
+
+        Column(
+            Modifier
+                .fillMaxWidth()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(insets))
+                .padding(horizontal = 24.dp)
+                .padding(top = 24.dp, bottom = 24.dp),
+        ) {
+            SongInfo(nowPlaying)
+            Spacer(Modifier.height(32.dp))
+            SongProgress(nowPlaying = nowPlaying, onSeek = onSeek, clock = clock)
+            Spacer(Modifier.height(24.dp))
+            Controls(
+                nowPlaying = nowPlaying,
+                onPlayPause = onPlayPause,
+                onNext = onNext,
+                onPrevious = onPrevious,
+                onToggleShuffle = onToggleShuffle,
+                onCycleRepeat = onCycleRepeat,
+            )
+        }
+        Spacer(Modifier)
+    }
+}
+
+/**
+ * Reports [overlap] less height than the content takes, so the next item in the column starts
+ * over the content's bottom edge (here: the song info over the art's faded bottom).
+ */
+private fun Modifier.overlapNext(overlap: Dp) = layout { measurable, constraints ->
+    val placeable = measurable.measure(constraints)
+    layout(placeable.width, (placeable.height - overlap.roundToPx()).coerceAtLeast(0)) { placeable.place(0, 0) }
+}
+
+private val HeroOverlap = 48.dp
+
+/** Collapse button and title over the top of the art, on a scrim so they read over any cover. */
+@Composable
+private fun HeroTopBar(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
+    Box(
+        Modifier
+            .fillMaxWidth()
+            .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))),
+    ) {
+        CompositionLocalProvider(LocalContentColor provides Color.White) {
+            Row(
+                modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton(onClick = onCollapse) {
+                    Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.player_close))
+                }
+                Text(
+                    stringResource(R.string.now_playing_title),
+                    style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Fades the bottom [HeroFadeFraction] of the content to transparent, so the hero art melts into
+ * the blurred backdrop. The gradient masks the content in its own offscreen layer, which is only
+ * redrawn when the content changes (a new cover), not while the rest of the screen animates.
+ */
+private fun Modifier.fadeOutBottom() = this
+    .graphicsLayer { compositingStrategy = CompositingStrategy.Offscreen }
+    .drawWithCache {
+        val mask = Brush.verticalGradient(
+            1f - HeroFadeFraction to Color.Black,
+            1f to Color.Transparent,
+        )
+        onDrawWithContent {
+            drawContent()
+            drawRect(mask, blendMode = BlendMode.DstIn)
+        }
+    }
+
+private const val HeroFadeFraction = 0.35f
+
+/**
+ * Full width and as tall as it is wide, but no taller than the space left over: on short screens
+ * the art keeps the full width and is cropped top and bottom rather than shrinking sideways.
+ */
+private fun Modifier.squareUpToMaxHeight() = layout { measurable, constraints ->
+    val width = constraints.maxWidth
+    val height = minOf(width, constraints.maxHeight)
+    val placeable = measurable.measure(Constraints.fixed(width, height))
+    layout(width, height) { placeable.place(0, 0) }
 }
 
 @Composable

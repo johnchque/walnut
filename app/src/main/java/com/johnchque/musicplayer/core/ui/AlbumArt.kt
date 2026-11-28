@@ -49,7 +49,7 @@ import java.io.IOException
  * cache ahead of time (e.g. when a screen is about to open).
  */
 @Composable
-fun AlbumArt(artworkUri: Uri?, shape: Shape, modifier: Modifier = Modifier) {
+fun AlbumArt(artworkUri: Uri?, shape: Shape, modifier: Modifier = Modifier, showPlaceholderIcon: Boolean = true) {
     val contentResolver = LocalContext.current.contentResolver
     var sizePx by remember { mutableStateOf(IntSize.Zero) }
     val art by produceState(
@@ -75,7 +75,7 @@ fun AlbumArt(artworkUri: Uri?, shape: Shape, modifier: Modifier = Modifier) {
         val bitmap = art
         if (bitmap != null) {
             Image(bitmap, contentDescription = null, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
-        } else {
+        } else if (showPlaceholderIcon) {
             Icon(
                 painterResource(R.drawable.ic_music_note),
                 contentDescription = null,
@@ -133,7 +133,8 @@ private object AlbumArtCache {
                     null // No embedded art for this album.
                 }
             }
-            bitmap?.asImageBitmap()?.also { cache.put(uri, Entry(it, size)) }
+            // A small load finishing after a bigger one mustn't replace the bigger art.
+            bitmap?.asImageBitmap()?.also { if (get(uri, size) == null) cache.put(uri, Entry(it, size)) }
         }
         inFlight[uri] = size to load
         load.invokeOnCompletion { scope.launch { if (inFlight[uri]?.second === load) inFlight.remove(uri) } }
