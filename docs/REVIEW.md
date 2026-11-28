@@ -1,0 +1,139 @@
+# Code Review: Google Guidelines
+
+As of 2026-11-28. A review of the whole codebase against Google's Android and Media3 guidance. Each guideline claim was checked against the current docs, which are linked. Items marked "from reading the code" have no doc rule behind them.
+
+Within each group, items run roughly from easiest to hardest. Nothing here has been changed yet.
+
+## Checked and dropped
+
+- **WAKE_LOCK:** `setWakeMode` needs this permission, but Media3 already adds it to the merged manifest. Not an issue.
+
+## Low-hanging fruit (minutes to an hour)
+
+### 1. R8 is off for release builds ✅ Done 2026-11-28
+
+`app/build.gradle.kts:27-29` set `optimization { enable = false }`. It's now `true`; no extra keep rules were needed. The release APK is 4.0 MB. Checked on the API 36.1 emulator: launch, library, artist page, playback with the foreground notification, rotation, restoring the screen after process death, and restoring the saved queue after a force-stop. No crashes.
+
+- **Docs:** ["You should always enable optimization for your app's release build"](https://developer.android.com/topic/performance/app-optimization/enable-app-optimization). AGP 9.3+ uses exactly this `optimization { enable = true }` block.
+- **Impact:** Google lists faster startup, less memory, better rendering and runtime performance, and fewer ANRs. This is probably the biggest single win for how fast the app feels.
+- **Work:** flip the flag, then test a release build. The libraries ship their own keep rules, and `keepRules/rules.keep` already exists.
+
+### 2. Backup rules are still the template, so the whole database is backed up
+
+`allowBackup="true"`, and `data_extraction_rules.xml` has an empty `<cloud-backup>`.
+
+- **Docs:** [Auto Backup](https://developer.android.com/identity/data/autobackup) includes databases and shared prefs by default. Google says to exclude "files that have device-specific identifiers."
+- **Impact:** `music.db` stores MediaStore IDs, which are specific to one device. After a restore or a move to a new phone, the saved queue in `queue_items` points at IDs that can match different songs there. Resume could then play the wrong tracks, or the library could show songs that don't exist until the first sync.
+- **Work:** add `<exclude domain="database" .../>` for `music.db`, and do the same for the `library_sync` prefs, or back up nothing at all.
+- **Also:** `backup_rules.xml` and `fullBackupContent` only apply to Android 11 and lower. With `minSdk 36` they are never used.
+
+### 3. The XML theme is light-only
+
+`themes.xml` uses `android:Theme.Material.Light.NoActionBar` and has no night variant.
+
+- **Docs:** [the splash screen uses the theme's `windowBackground`](https://developer.android.com/develop/ui/views/launch/splash-screen) by default, and [dark theme](https://developer.android.com/develop/ui/views/theming/darktheme) says to inherit from a DayNight theme.
+- **Impact:** in dark mode, the splash screen and the first frames before Compose draws are white.
+- **Work:** use a DayNight parent theme or a `values-night/themes.xml`, and optionally `windowSplashScreenBackground`.
+
+### 4. The custom `onTaskRemoved` repeats Media3's default
+
+`PlaybackService.kt:92-101`.
+
+- **Docs:** [background playback](https://developer.android.com/media/media3/session/background-playback): "By default, the service is left running if playback is ongoing and is stopped otherwise."
+- **Impact:** less code to maintain. Behavior doesn't change.
+- **Work:** delete the override, after checking that the default matches what we want.
+
+### 5. Library sync compares 10k songs on the main thread
+
+`LibraryRepository.sync()` runs from `viewModelScope` (Main), so `libraryChanges(...)` and `.map { toEntity() }` run on the UI thread.
+
+- **Docs:** [coroutines best practices](https://developer.android.com/kotlin/coroutines/coroutines-best-practices): "Suspend functions should be main-safe."
+- **Impact:** possible jank on resume, but only when the library actually changed.
+- **Work:** wrap the diff in `withContext(Dispatchers.Default)`, ideally with the dispatcher injected.
+
+### 6. The library UI state rebuilds on every player event
+
+From reading the code, not a doc rule. `LibraryViewModel.uiState` (`LibraryViewModel.kt:50-61`) combines the whole `nowPlaying` flow.
+
+- **Impact:** every play, pause or seek builds a new `Loaded(songs, …)`. `StateFlow` then compares the full 10k-song list on the main thread to decide whether anything changed.
+- **Work:** feed it `nowPlaying.map { it.songId }.distinctUntilChanged()`, which is the same thing `currentSongId` already does.
+
+### 7. Template leftovers
+
+- `Theme.kt:44` has an `SDK_INT >= S` check that is always true with `minSdk 36`.
+- `Color.kt` and `colors.xml` still have the template purple and teal colors.
+- `Type.kt` still has the commented-out template styles.
+- `ExampleUnitTest` and `ExampleInstrumentedTest` are template files.
+- **Impact:** cleanliness only.
+- **Work:** remove them. Ask before deleting any files.
+
+## Medium effort
+
+### 8. Content isn't kept clear of side system bars and cutouts
+
+The artist page, album page, library tabs, mini-player and queue only pad for the status bar at the top and the navigation bar at the bottom.
+
+- **Docs:** [insets](https://developer.android.com/develop/ui/compose/system/insets) and [cutouts](https://developer.android.com/develop/ui/compose/system/cutouts) recommend `safeDrawing` or `displayCutout`, and describe navigation bars as being "on the left, right, or bottom."
+- **Impact:** in landscape with 3-button navigation or a cutout, buttons and text go under the bar.
+- **Work:** use `safeDrawing` horizontal padding in about five places.
+
+### 9. Fixed heights may clip text at large font sizes
+
+`MiniPlayerHeight`, the queue header, `ScreenHeader` and `LibraryTabs` are each fixed at 64dp and hold one or two lines of text.
+
+- **Docs:** [scalable content](https://developer.android.com/develop/ui/compose/accessibility/scalable-content): "Check that your app's layouts adapt correctly without breaking, overlapping, or hiding content." The doc doesn't name fixed heights; that part is reasoning from the code.
+- **Work:** test at 200% font size, and switch to `heightIn(min = …)` where text clips.
+
+### 10. Screen readers don't hear which song is playing
+
+The current song is shown only by color and bold in `SongRow`, `TrackRow` and `QueueRow`. The drag handle's "Drag to reorder" label also offers no action, because the actual actions are Move up/down on the row.
+
+- **Docs:** the [Compose accessibility steps](https://developer.android.com/develop/ui/compose/accessibility/key-steps) say to use semantics to describe states.
+- **Work:** add `stateDescription` or `selected` to those rows, and remove the handle's label.
+
+### 11. Closing the player or queue with back has no predictive animation
+
+`PlayerSheet.kt:146` and `:217` use a plain `BackHandler`.
+
+- **Docs:** [predictive back](https://developer.android.com/guide/navigation/custom-back/predictive-back-gesture) recommends `PredictiveBackHandler` for custom animations. Only `ModalBottomSheet` animates automatically, and `BottomSheetScaffold` isn't listed.
+- **Impact:** the back swipe doesn't preview the sheet closing, while screen navigation does.
+- **Work:** switch to `PredictiveBackHandler` and drive the sheet offset from its progress.
+
+### 12. Sync state uses SharedPreferences
+
+`PrefsLibrarySyncState`.
+
+- **Docs:** [DataStore](https://developer.android.com/topic/libraries/architecture/datastore): "consider migrating to DataStore."
+- **Impact:** small. It's a single key.
+
+## Larger items
+
+### 13. No Baseline Profile or Startup Profile
+
+- **Docs:** [Baseline Profiles](https://developer.android.com/topic/performance/baselineprofiles/overview) make code "about 30%" faster from the first launch. Startup Profiles add "~15%", and the R8 page recommends them whenever R8 is on.
+- **Impact:** startup, scrolling and screen transitions, which fits the focus on speed.
+- **Work:** add a `:baselineprofile` module with Macrobenchmark, plus profileinstaller. Do this after item 1.
+
+### 14. No System UI resume card
+
+- **Docs:** [background playback](https://developer.android.com/media/media3/session/background-playback): the System UI resumption notification "only works if you use a `MediaLibraryService`."
+- **Impact:** the current setup already resumes from Bluetooth and media buttons. It doesn't give the "resume" card in quick settings after a reboot.
+- **Work:** move `PlaybackService` to `MediaLibraryService`. That also opens the door to Android Auto and Wear.
+
+## Needs a decision (unstable API)
+
+### 15. Audio offload
+
+- **Docs:** [battery consumption](https://developer.android.com/media/media3/exoplayer/battery-consumption) recommends it for long screen-off playback. Device support varies, and it blocks effects such as speed changes.
+- **Impact:** probably the largest battery saving available for a music player.
+- **Catch:** `AudioOffloadPreferences` and `setAudioOffloadPreferences` are `@UnstableApi`, so this needs explicit approval under the stable-APIs-only rule.
+
+## From reading the code (no doc rule behind these)
+
+- **Seek bar:** it redraws every frame while Now Playing is open, even though the thumb moves less than a pixel per frame on long songs. It's cheap per frame, but continuous. Throttling the loop would save some battery.
+- **Text built in code:** `"$artist · $duration"`, `"-${…}"` and `"Unknown"` in `SongMapper` are assembled in code. That's a problem only if the app is translated or supports right-to-left languages.
+- **Permission screen after rotation:** `AudioPermissionState.wasDenied` uses `remember`, not saved state. After a rotation, the "Open settings" button disappears until the user taps "Grant access" again.
+
+## Checked and fine
+
+The widget (48dp touch targets, wallpaper-aware contrast), PendingIntent flags, the exported service and media button receiver, the Room schema export and migrations, and the edge-to-edge setup.
