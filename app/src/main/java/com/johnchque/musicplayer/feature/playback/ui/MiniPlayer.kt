@@ -87,17 +87,17 @@ fun MiniPlayer(
             )
         }
         IconButton(onClick = onPrevious) {
-            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.player_previous))
+            Icon(painterResource(R.drawable.ic_skip_previous_rounded), stringResource(R.string.player_previous))
         }
         IconButton(onClick = onPlayPause) {
             if (nowPlaying.isPlaying) {
-                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.player_pause))
+                Icon(painterResource(R.drawable.ic_pause_rounded), stringResource(R.string.player_pause))
             } else {
-                Icon(painterResource(R.drawable.ic_play), stringResource(R.string.player_play))
+                Icon(painterResource(R.drawable.ic_play_rounded), stringResource(R.string.player_play))
             }
         }
         IconButton(onClick = onNext, enabled = nowPlaying.hasNext) {
-            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.player_next))
+            Icon(painterResource(R.drawable.ic_skip_next_rounded), stringResource(R.string.player_next))
         }
     }
 }

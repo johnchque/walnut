@@ -94,7 +94,7 @@ object PlayerWidget {
                 setColorStateList(R.id.widget_art, "setImageTintList", R.color.widget_on_background_variant)
             }
 
-            setImageViewResource(R.id.widget_play_pause, if (state.isPlaying) R.drawable.ic_pause else R.drawable.ic_play)
+            setImageViewResource(R.id.widget_play_pause, if (state.isPlaying) R.drawable.ic_pause_rounded else R.drawable.ic_play_rounded)
             setContentDescription(
                 R.id.widget_play_pause,
                 context.getString(if (state.isPlaying) R.string.player_pause else R.string.player_play),

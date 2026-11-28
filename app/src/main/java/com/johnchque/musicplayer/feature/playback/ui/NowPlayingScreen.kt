@@ -22,14 +22,14 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.IconButtonDefaults
 import androidx.compose.material3.IconToggleButton
-import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,6 +43,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
@@ -54,6 +55,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.font.FontWeight
@@ -70,6 +73,7 @@ import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.PlayQueue
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode
 import kotlinx.coroutines.delay
+import java.text.NumberFormat
 
 /** Now Playing, with the play queue in a sheet that peeks at the bottom. */
 @Composable
@@ -253,7 +257,12 @@ private fun NowPlayingContent(
                 shape = RectangleShape,
                 modifier = Modifier.squareUpToMaxHeight().fadeOutBottom(),
             )
-            HeroTopBar(onCollapse, Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)))
+            HeroTopBar(
+                caption = nowPlaying.album?.let { stringResource(R.string.now_playing_from, it) }
+                    ?: stringResource(R.string.now_playing_title),
+                onCollapse = onCollapse,
+                modifier = Modifier.windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)),
+            )
         }
 
         Column(
@@ -263,7 +272,7 @@ private fun NowPlayingContent(
                 .padding(horizontal = PlayerGutter)
                 .padding(top = 24.dp, bottom = 24.dp),
         ) {
-            SongInfo(nowPlaying)
+            SongInfo(nowPlaying, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat)
             Spacer(Modifier.height(32.dp))
             SongProgress(nowPlaying = nowPlaying, onSeek = onSeek, clock = clock)
             Spacer(Modifier.height(24.dp))
@@ -272,8 +281,6 @@ private fun NowPlayingContent(
                 onPlayPause = onPlayPause,
                 onNext = onNext,
                 onPrevious = onPrevious,
-                onToggleShuffle = onToggleShuffle,
-                onCycleRepeat = onCycleRepeat,
             )
         }
         Spacer(Modifier)
@@ -294,31 +301,49 @@ private val HeroOverlap = 48.dp
 /** The side margin of everything under the cover. */
 private val PlayerGutter = 30.dp
 
-/** Collapse button and title over the top of the art, on a scrim so they read over any cover. */
+/**
+ * A drag handle with a caption under it ("Playing from <album>"), centred over the top of the art
+ * on a scrim so they read over any cover. Dragging the sheet down closes the player, and so does
+ * tapping here. The handle has Material's bottom-sheet handle size (32 x 4 dp).
+ */
 @Composable
-private fun HeroTopBar(onCollapse: () -> Unit, modifier: Modifier = Modifier) {
+private fun HeroTopBar(caption: String, onCollapse: () -> Unit, modifier: Modifier = Modifier) {
+    val closeLabel = stringResource(R.string.player_close)
     Box(
         Modifier
             .fillMaxWidth()
             .background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.45f), Color.Transparent))),
+        contentAlignment = Alignment.TopCenter,
     ) {
-        CompositionLocalProvider(LocalContentColor provides Color.White) {
-            Row(
-                modifier.fillMaxWidth().padding(horizontal = 8.dp, vertical = 8.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton(onClick = onCollapse) {
-                    Icon(painterResource(R.drawable.ic_expand_more), stringResource(R.string.player_close))
-                }
-                Text(
-                    stringResource(R.string.now_playing_title),
-                    style = MaterialTheme.typography.titleMedium,
-                    modifier = Modifier.padding(start = 8.dp),
-                )
-            }
+        Column(
+            modifier
+                .padding(top = 4.dp, bottom = 8.dp)
+                .clip(MaterialTheme.shapes.medium)
+                .clickable(role = Role.Button, onClick = onCollapse)
+                .semantics { contentDescription = closeLabel }
+                .padding(horizontal = 24.dp, vertical = 10.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Box(
+                Modifier
+                    .size(width = HandleWidth, height = HandleHeight)
+                    .background(Color.White.copy(alpha = 0.8f), CircleShape),
+            )
+            Spacer(Modifier.height(10.dp))
+            Text(
+                caption,
+                style = MaterialTheme.typography.labelLarge,
+                color = Color.White,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }
+
+/** Material's bottom-sheet drag handle size. */
+private val HandleWidth = 32.dp
+private val HandleHeight = 4.dp
 
 /**
  * Fades the bottom [HeroFadeFraction] of the content to transparent, so the hero art melts into
@@ -351,31 +376,69 @@ private fun Modifier.squareUpToMaxHeight() = layout { measurable, constraints ->
     layout(width, height) { placeable.place(0, 0) }
 }
 
+/**
+ * Title and artist on the left; shuffle and repeat to their right, as standard Material icon
+ * buttons (40 dp, 24 dp icons, 48 dp touch targets). While on, they get Material's selected
+ * container (a solid circle), so the state reads on any cover, not only through a colour change.
+ */
 @Composable
-private fun SongInfo(nowPlaying: NowPlaying) {
-    Column(Modifier.fillMaxWidth()) {
-        Text(
-            nowPlaying.title.orEmpty(),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize),
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            nowPlaying.artist ?: stringResource(R.string.unknown_artist),
-            style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize, fontWeight = FontWeight.W500),
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        nowPlaying.album?.let { album ->
+private fun SongInfo(nowPlaying: NowPlaying, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit) {
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
             Text(
-                album,
-                style = MaterialTheme.typography.bodyMedium,
+                nowPlaying.title.orEmpty(),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                nowPlaying.artist ?: stringResource(R.string.unknown_artist),
+                style = MaterialTheme.typography.titleLarge.copy(fontSize = SongInfoTextSize, fontWeight = FontWeight.W500),
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
             )
         }
+        PlaybackModeButtons(nowPlaying, onToggleShuffle = onToggleShuffle, onCycleRepeat = onCycleRepeat)
+    }
+}
+
+@Composable
+private fun PlaybackModeButtons(nowPlaying: NowPlaying, onToggleShuffle: () -> Unit, onCycleRepeat: () -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    IconToggleButton(
+        checked = nowPlaying.shuffleEnabled,
+        onCheckedChange = { onToggleShuffle() },
+        colors = IconButtonDefaults.iconToggleButtonColors(
+            contentColor = scheme.onSurface,
+            checkedContainerColor = scheme.secondaryContainer,
+            checkedContentColor = scheme.onSecondaryContainer,
+        ),
+    ) {
+        Icon(painterResource(R.drawable.ic_shuffle_rounded), stringResource(R.string.player_shuffle))
+    }
+    val repeatState = stringResource(
+        when (nowPlaying.repeatMode) {
+            RepeatMode.Off -> R.string.player_repeat_off
+            RepeatMode.All -> R.string.player_repeat_all
+            RepeatMode.One -> R.string.player_repeat_one
+        },
+    )
+    val repeatOn = nowPlaying.repeatMode != RepeatMode.Off
+    IconButton(
+        onClick = onCycleRepeat,
+        // Repeat has three states, so it's a button that cycles rather than a toggle; it gets the
+        // same selected container as shuffle while it's on.
+        colors = IconButtonDefaults.iconButtonColors(
+            containerColor = if (repeatOn) scheme.secondaryContainer else Color.Transparent,
+            contentColor = if (repeatOn) scheme.onSecondaryContainer else scheme.onSurface,
+        ),
+        modifier = Modifier.semantics { stateDescription = repeatState },
+    ) {
+        Icon(
+            painterResource(if (nowPlaying.repeatMode == RepeatMode.One) R.drawable.ic_repeat_one_rounded else R.drawable.ic_repeat_rounded),
+            stringResource(R.string.player_repeat),
+        )
     }
 }
 
@@ -444,16 +507,41 @@ private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: 
         )
         // Pulled up under the bar (its 48 dp touch area is mostly space around a thin line), in the
         // secondary colour. The times take no touches, so the bar under them still does.
-        Row(Modifier.fillMaxWidth().offset(y = -TimesLift), horizontalArrangement = Arrangement.SpaceBetween) {
+        Box(Modifier.fillMaxWidth().offset(y = -TimesLift)) {
             val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
-            Text(elapsedText, style = MaterialTheme.typography.labelMedium, color = timeColor)
-            Text(
-                "-${formatDuration(nowPlaying.durationMs - shownMs)}",
-                style = MaterialTheme.typography.labelMedium,
-                color = timeColor,
-            )
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                Text(elapsedText, style = MaterialTheme.typography.labelMedium, color = timeColor)
+                Text(
+                    "-${formatDuration(nowPlaying.durationMs - shownMs)}",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = timeColor,
+                )
+            }
+            // Centred on the row itself rather than in the gap between the times, so it doesn't
+            // shift each time a time gains or loses a digit.
+            audioFormatLabel(nowPlaying)?.let { label ->
+                Text(
+                    label,
+                    style = MaterialTheme.typography.labelMedium,
+                    color = timeColor,
+                    maxLines = 1,
+                    modifier = Modifier.align(Alignment.Center),
+                )
+            }
         }
     }
+}
+
+/** "FLAC · 44.1 kHz", "MP3" without a known sample rate, or null before the player knows the format. */
+@Composable
+private fun audioFormatLabel(nowPlaying: NowPlaying): String? {
+    val codec = nowPlaying.audioCodec ?: return null
+    val rateHz = nowPlaying.sampleRateHz
+    if (rateHz <= 0) return codec
+    val kiloHertz = remember(rateHz) {
+        NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(rateHz / 1000.0)
+    }
+    return stringResource(R.string.audio_format_with_rate, codec, kiloHertz)
 }
 
 /** Puts the times 8 dp below the bar's centre line instead of under its whole 48 dp touch area. */
@@ -465,48 +553,26 @@ private fun Controls(
     onPlayPause: () -> Unit,
     onNext: () -> Unit,
     onPrevious: () -> Unit,
-    onToggleShuffle: () -> Unit,
-    onCycleRepeat: () -> Unit,
 ) {
     Row(
         Modifier.fillMaxWidth(),
-        horizontalArrangement = Arrangement.SpaceBetween,
+        // The outer margins take half a gap, so the three buttons sit a little further apart.
+        horizontalArrangement = Arrangement.SpaceAround,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        IconToggleButton(checked = nowPlaying.shuffleEnabled, onCheckedChange = { onToggleShuffle() }) {
-            Icon(
-                painterResource(R.drawable.ic_shuffle),
-                stringResource(R.string.player_shuffle),
-                tint = activeTint(nowPlaying.shuffleEnabled),
-            )
-        }
         IconButton(onClick = onPrevious, modifier = Modifier.size(SkipButtonSize)) {
-            Icon(painterResource(R.drawable.ic_skip_previous), stringResource(R.string.player_previous), Modifier.size(SkipIconSize))
+            Icon(painterResource(R.drawable.ic_skip_previous_rounded), stringResource(R.string.player_previous), Modifier.size(SkipIconSize))
         }
         // A large bare glyph, no filled circle behind it.
         IconButton(onClick = onPlayPause, modifier = Modifier.size(PlayButtonSize)) {
             if (nowPlaying.isPlaying) {
-                Icon(painterResource(R.drawable.ic_pause), stringResource(R.string.player_pause), Modifier.size(PlayIconSize))
+                Icon(painterResource(R.drawable.ic_pause_rounded), stringResource(R.string.player_pause), Modifier.size(PlayIconSize))
             } else {
-                Icon(painterResource(R.drawable.ic_play), stringResource(R.string.player_play), Modifier.size(PlayIconSize))
+                Icon(painterResource(R.drawable.ic_play_rounded), stringResource(R.string.player_play), Modifier.size(PlayIconSize))
             }
         }
         IconButton(onClick = onNext, enabled = nowPlaying.hasNext, modifier = Modifier.size(SkipButtonSize)) {
-            Icon(painterResource(R.drawable.ic_skip_next), stringResource(R.string.player_next), Modifier.size(SkipIconSize))
-        }
-        val repeatState = stringResource(
-            when (nowPlaying.repeatMode) {
-                RepeatMode.Off -> R.string.player_repeat_off
-                RepeatMode.All -> R.string.player_repeat_all
-                RepeatMode.One -> R.string.player_repeat_one
-            },
-        )
-        IconButton(onClick = onCycleRepeat, modifier = Modifier.semantics { stateDescription = repeatState }) {
-            Icon(
-                painterResource(if (nowPlaying.repeatMode == RepeatMode.One) R.drawable.ic_repeat_one else R.drawable.ic_repeat),
-                stringResource(R.string.player_repeat),
-                tint = activeTint(nowPlaying.repeatMode != RepeatMode.Off),
-            )
+            Icon(painterResource(R.drawable.ic_skip_next_rounded), stringResource(R.string.player_next), Modifier.size(SkipIconSize))
         }
     }
 }
@@ -516,6 +582,3 @@ private val PlayIconSize = 64.dp
 private val SkipButtonSize = 64.dp
 private val SkipIconSize = 40.dp
 
-@Composable
-private fun activeTint(active: Boolean) =
-    if (active) MaterialTheme.colorScheme.primary else LocalContentColor.current.copy(alpha = 0.6f)

@@ -193,7 +193,16 @@ Original finding:
 - **Impact:** the back swipe doesn't preview the sheet closing, while screen navigation does.
 - **Work:** switch to `PredictiveBackHandler` and drive the sheet offset from its progress.
 
-### 12. Sync state uses SharedPreferences
+### 12. Sync state uses SharedPreferences ❌ Not doing (2026-11-28)
+
+**Why not:** moving to DataStore would add a new library just to store one piece of text, and the problem it solves isn't present here.
+- **Reads and writes:** the fingerprint is only used inside the library sync, which has run entirely off the main thread since item 5.
+- **Saving:** it's written with `edit { }`, which saves in the background.
+- **Opening the file at app start:** doesn't block either.
+
+So the app never waits on this file, and DataStore would bring no noticeable gain.
+
+Original finding:
 
 `PrefsLibrarySyncState`.
 
@@ -202,13 +211,41 @@ Original finding:
 
 ## Larger items
 
-### 13. No Baseline Profile or Startup Profile
+### 13. No Baseline Profile or Startup Profile ⏸ Not now (2026-11-28)
+
+**Why later:**
+- **Generating the profile** needs a device to run the app through its main screens. That means either wiping the app's data on the emulator, or a one-time ~1–1.5 GB download for a Gradle Managed Device (AOSP image; the docs say generation there needs root).
+- **Measuring the gain** needs a physical phone. Google's docs say Macrobenchmark on an emulator doesn't give performance numbers.
+
+**Already there:** the release APK already contains a baseline profile for its libraries (Compose and others, `assets/dexopt/baseline.prof`), with `profileinstaller` 1.4.0 coming in through Compose. This item would add a profile for the app's own code, plus a Startup Profile.
+
+**When we do it:** benchmark 1.5.0 (stable, Sep 2026; its release notes say it no longer needs workarounds on AGP 9). The changes:
+- a new `:baselineprofile` test module, with a ~60–80-line UI Automator journey (launch, library scroll, artist, album, play, Now Playing, queue), the startup steps marked `includeInStartupProfile`;
+- a few lines in the settings, the version catalog and `app/build.gradle.kts`;
+- the generated `baseline-prof.txt` and `startup-prof.txt` committed.
+
+Nothing new ships inside the APK.
+
+Original finding:
 
 - **Docs:** [Baseline Profiles](https://developer.android.com/topic/performance/baselineprofiles/overview) make code "about 30%" faster from the first launch. Startup Profiles add "~15%", and the R8 page recommends them whenever R8 is on.
 - **Impact:** startup, scrolling and screen transitions, which fits the focus on speed.
 - **Work:** add a `:baselineprofile` module with Macrobenchmark, plus profileinstaller. Do this after item 1.
 
-### 14. No System UI resume card
+### 14. No System UI resume card ⏸ Not now (2026-11-28)
+
+**Why later:** it's a good change, but not urgent.
+- **Pros:**
+  - It completes "picks up where you left off" from the phone's own media controls.
+  - It's Google's recommended setup for a music library, and the base for Android Auto, Wear and Assistant.
+  - It's small: about 50–70 lines in `PlaybackService.kt` plus 2 manifest lines, with no new dependency, and its library APIs are stable.
+- **Cons:**
+  - It changes the service everything plays through, so regression risk is high, and Auto and Wear can't be tested.
+  - The visible gain is modest: the card mainly appears after a reboot, Bluetooth already resumes, and users can turn the card off.
+  - The card may show no cover, because we don't set `artworkUri`, which would need extra work.
+- **When to do it:** together with Android Auto support, or with a full test pass on a real phone. Keep it minimal: only answer System UI's "recent" request (`LibraryParams.isRecent`) with the last saved song, and give other apps an empty library.
+
+Original finding:
 
 - **Docs:** [background playback](https://developer.android.com/media/media3/session/background-playback): the System UI resumption notification "only works if you use a `MediaLibraryService`."
 - **Impact:** the current setup already resumes from Bluetooth and media buttons. It doesn't give the "resume" card in quick settings after a reboot.

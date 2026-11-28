@@ -65,7 +65,7 @@ class NowPlayingScreenTest {
 
         composeRule.onNodeWithText("Beta Tone").assertExists()
         composeRule.onNodeWithText("Test Artist").assertExists()
-        composeRule.onNodeWithText("Test Album").assertExists()
+        composeRule.onNodeWithText("Playing from Test Album").assertExists()
         composeRule.onNodeWithText("0:30").assertExists()
         composeRule.onNodeWithText("-1:05").assertExists()
     }

@@ -43,6 +43,9 @@
     <string name="queue_move_up">Move up</string>
     <string name="queue_move_down">Move down</string>
     <string name="now_playing_title">Now playing</string>
+    <string name="now_playing_from">Playing from %1$s</string>
+    <!-- The playing file's format under the seek bar, e.g. "FLAC · 44.1 kHz". -->
+    <string name="audio_format_with_rate">%1$s · %2$s kHz</string>
     <string name="widget_name">Music Player</string>
     <string name="widget_description">Play, pause and skip from the home screen</string>
     <string name="widget_nothing_playing">Nothing playing</string>
