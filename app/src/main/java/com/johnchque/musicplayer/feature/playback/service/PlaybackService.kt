@@ -1,6 +1,5 @@
 package com.johnchque.musicplayer.feature.playback.service
 
-import android.content.Intent
 import androidx.annotation.OptIn
 import androidx.media3.common.AudioAttributes
 import androidx.media3.common.C
@@ -88,17 +87,9 @@ class PlaybackService : MediaSessionService() {
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
-    /** Swiping the app away keeps music playing; if nothing is playing, the service stops. */
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        val player = mediaSession?.player
-        if (player == null ||
-            !player.playWhenReady ||
-            player.mediaItemCount == 0 ||
-            player.playbackState == Player.STATE_ENDED
-        ) {
-            stopSelf()
-        }
-    }
+    // Swiping the app away from recents: Media3's default onTaskRemoved keeps the service running
+    // only while it's in the foreground and the player is playing; otherwise it pauses and stops
+    // the service. (So a swipe while a song is buffering, or during a call, stops playback.)
 
     override fun onDestroy() {
         // Save before the player is released; the write itself runs in the app-wide scope.

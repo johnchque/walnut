@@ -51,9 +51,22 @@ Original finding: `themes.xml` used `android:Theme.Material.Light.NoActionBar` a
 - **Impact:** in dark mode, the splash screen and the first frames before Compose draws are white.
 - **Work:** use a DayNight parent theme or a `values-night/themes.xml`, and optionally `windowSplashScreenBackground`.
 
-### 4. The custom `onTaskRemoved` repeats Media3's default
+### 4. The custom `onTaskRemoved` repeats Media3's default ✅ Done 2026-11-28 (finding corrected)
 
-`PlaybackService.kt:92-101`.
+**Correction:** it didn't quite repeat the default. Media3 1.11.1's own `onTaskRemoved` (read in the library source) keeps the service only while it's in the foreground and the player `isPlaying()`; otherwise it pauses and stops. The override kept playing whenever `playWhenReady` was set. That differs in three cases:
+- **Buffering** (start of a song, right after a seek): the override kept playing; the default pauses and stops.
+- **Brief interruption** (e.g. a phone call taking audio focus): the override kept playing; the default pauses and stops.
+- **Playback error:** the override kept the service running. Media3's source says it then "will be crashed and restarted by the system".
+
+**Decision:** use Media3's default. The override is removed, and a comment in `PlaybackService.kt` describes the default. Swiping the app away while a song buffers, or during a call, now stops playback.
+
+**Checked on the emulator:** I removed the app's task with `am stack remove`, the same system path as swiping it out of recents.
+- **While playing:** it kept playing, and the service stayed in the foreground.
+- **While paused:** the service stopped within 3 s.
+
+The buffering and call cases weren't reproduced; they come from reading the source.
+
+Original finding: `PlaybackService.kt:92-101`.
 
 - **Docs:** [background playback](https://developer.android.com/media/media3/session/background-playback): "By default, the service is left running if playback is ongoing and is stopped otherwise."
 - **Impact:** less code to maintain. Behavior doesn't change.
