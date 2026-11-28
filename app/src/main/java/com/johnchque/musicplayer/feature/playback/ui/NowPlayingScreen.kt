@@ -73,7 +73,6 @@ import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 import com.johnchque.musicplayer.feature.playback.data.PlayQueue
 import com.johnchque.musicplayer.feature.playback.data.RepeatMode
 import kotlinx.coroutines.delay
-import java.text.NumberFormat
 
 /** Now Playing, with the play queue in a sheet that peeks at the bottom. */
 @Composable
@@ -507,41 +506,16 @@ private fun SongProgress(nowPlaying: NowPlaying, onSeek: (Long) -> Unit, clock: 
         )
         // Pulled up under the bar (its 48 dp touch area is mostly space around a thin line), in the
         // secondary colour. The times take no touches, so the bar under them still does.
-        Box(Modifier.fillMaxWidth().offset(y = -TimesLift)) {
+        Row(Modifier.fillMaxWidth().offset(y = -TimesLift), horizontalArrangement = Arrangement.SpaceBetween) {
             val timeColor = MaterialTheme.colorScheme.onSurfaceVariant
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                Text(elapsedText, style = MaterialTheme.typography.labelMedium, color = timeColor)
-                Text(
-                    "-${formatDuration(nowPlaying.durationMs - shownMs)}",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = timeColor,
-                )
-            }
-            // Centred on the row itself rather than in the gap between the times, so it doesn't
-            // shift each time a time gains or loses a digit.
-            audioFormatLabel(nowPlaying)?.let { label ->
-                Text(
-                    label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = timeColor,
-                    maxLines = 1,
-                    modifier = Modifier.align(Alignment.Center),
-                )
-            }
+            Text(elapsedText, style = MaterialTheme.typography.labelMedium, color = timeColor)
+            Text(
+                "-${formatDuration(nowPlaying.durationMs - shownMs)}",
+                style = MaterialTheme.typography.labelMedium,
+                color = timeColor,
+            )
         }
     }
-}
-
-/** "FLAC · 44.1 kHz", "MP3" without a known sample rate, or null before the player knows the format. */
-@Composable
-private fun audioFormatLabel(nowPlaying: NowPlaying): String? {
-    val codec = nowPlaying.audioCodec ?: return null
-    val rateHz = nowPlaying.sampleRateHz
-    if (rateHz <= 0) return codec
-    val kiloHertz = remember(rateHz) {
-        NumberFormat.getNumberInstance().apply { maximumFractionDigits = 1 }.format(rateHz / 1000.0)
-    }
-    return stringResource(R.string.audio_format_with_rate, codec, kiloHertz)
 }
 
 /** Puts the times 8 dp below the bar's centre line instead of under its whole 48 dp touch area. */

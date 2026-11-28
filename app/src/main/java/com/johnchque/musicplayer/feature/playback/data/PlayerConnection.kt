@@ -6,7 +6,6 @@ import android.net.Uri
 import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import androidx.media3.common.C
-import androidx.media3.common.Format
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
@@ -44,10 +43,6 @@ data class NowPlaying(
     val shuffleEnabled: Boolean = false,
     val repeatMode: RepeatMode = RepeatMode.Off,
     val position: PositionSnapshot = PositionSnapshot(),
-    /** The playing track's codec ("FLAC", "MP3"), or null until the player knows it. */
-    val audioCodec: String? = null,
-    /** The playing track's sample rate in Hz, or 0 when unknown. */
-    val sampleRateHz: Int = 0,
 )
 
 /** One song in the play queue as the queue screen shows it. [key] is unique within the queue. */
@@ -312,7 +307,6 @@ class PlayerConnection(
     private fun publish(player: Player) {
         val item = player.currentMediaItem
         val metadata = item?.mediaMetadata
-        val audioFormat = player.selectedAudioFormat()
         _nowPlaying.value = NowPlaying(
             songId = item?.mediaId?.toLongOrNull(),
             title = metadata?.title?.toString(),
@@ -331,15 +325,7 @@ class PlayerConnection(
                 capturedAtMs = elapsedRealtime(),
                 speed = if (player.isPlaying) player.playbackParameters.speed else 0f,
             ),
-            audioCodec = audioCodecName(audioFormat?.sampleMimeType),
-            sampleRateHz = audioFormat?.sampleRate?.takeIf { it != Format.NO_VALUE } ?: 0,
         )
-    }
-
-    /** The format of the audio track the player is playing, or null before it has one. */
-    private fun Player.selectedAudioFormat(): Format? {
-        val group = currentTracks.groups.firstOrNull { it.type == C.TRACK_TYPE_AUDIO && it.isSelected } ?: return null
-        return (0 until group.length).firstOrNull(group::isTrackSelected)?.let(group::getTrackFormat)
     }
 
     /**
