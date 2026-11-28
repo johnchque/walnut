@@ -1,15 +1,18 @@
 package com.johnchque.musicplayer.feature.library.ui
 
-import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isHeading
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.onRoot
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeLeft
@@ -95,21 +98,13 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun currentTitleSlidesToTheLeftEdge() {
-        val artistsStart = composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().left
-
-        composeRule.onRoot().performTouchInput { swipeLeft() }
-        composeRule.waitForIdle()
-
-        // "Songs" now sits where "Artists" was, and "Artists" has slid off the left edge.
-        val songs = composeRule.onNodeWithText("Songs").getUnclippedBoundsInRoot()
-        assertEquals(artistsStart.value, songs.left.value, 1f)
-        assertTrue(composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().right.value <= 0f)
-
-        composeRule.onRoot().performTouchInput { swipeRight() }
-        composeRule.waitForIdle()
-
-        assertEquals(artistsStart.value, composeRule.onNodeWithText("Artists").getUnclippedBoundsInRoot().left.value, 1f)
+    fun showsTheLibraryTitleAndBothTabsAsTabs() {
+        composeRule.onNode(hasText("Library") and isHeading()).assertIsDisplayed()
+        for (tab in listOf("Artists", "Songs")) {
+            composeRule.onNodeWithText(tab)
+                .assertIsDisplayed()
+                .assert(SemanticsMatcher.expectValue(SemanticsProperties.Role, Role.Tab))
+        }
     }
 
     @Test
@@ -120,14 +115,16 @@ class LibraryScreenTest {
     }
 
     @Test
-    fun offScreenArtistsTabStillWorksForAccessibility() {
+    fun bothTabsStayVisibleAndTappingArtistsGoesBack() {
         composeRule.onRoot().performTouchInput { swipeLeft() }
         composeRule.waitForIdle()
 
-        // Off-screen for touch, but TalkBack can still activate it.
-        composeRule.onNodeWithText("Artists").performSemanticsAction(SemanticsActions.OnClick)
+        // Unlike the old sliding titles, both tabs stay on screen on every page.
+        composeRule.onNodeWithText("Artists").assertIsDisplayed().assertIsNotSelected()
+        composeRule.onNodeWithText("Artists").performClick()
         composeRule.waitForIdle()
 
         composeRule.onNodeWithText("2 songs · 1 album").assertIsDisplayed()
+        composeRule.onNodeWithText("Artists").assertIsSelected()
     }
 }

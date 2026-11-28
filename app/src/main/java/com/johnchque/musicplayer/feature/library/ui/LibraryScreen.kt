@@ -53,7 +53,7 @@ fun LibraryScreen(
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
-        topBar = { LibraryTabs(titles, pagerState) },
+        topBar = { LibraryPillTabs(stringResource(R.string.library_title), titles, pagerState) },
         bottomBar = bottomBar,
     ) { innerPadding ->
         when (uiState) {
