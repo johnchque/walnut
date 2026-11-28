@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -85,7 +84,8 @@ fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
                 onPlay = viewModel::onPlayQueueItem,
                 onMove = viewModel::onMoveQueueItem,
                 listState = queueListState,
-                contentPadding = WindowInsets.navigationBars.asPaddingValues(),
+                // Clear of the navigation bar below and of side bars and cutouts in landscape.
+                contentPadding = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom).asPaddingValues(),
             )
         },
     ) { padding ->
@@ -118,6 +118,7 @@ private fun QueueHeader(queue: PlayQueue, expanded: Boolean, toggle: () -> Unit)
                 onClickLabel = stringResource(if (expanded) R.string.queue_close else R.string.queue_open),
                 onClick = toggle,
             )
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
             .padding(horizontal = 24.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(16.dp),

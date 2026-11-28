@@ -101,7 +101,7 @@ Original finding: `LibraryViewModel.uiState` (`LibraryViewModel.kt:50-61`) combi
 - **`Theme.kt`:** now always uses the device's dynamic colors and Material's default type scale. Dynamic color is always available from Android 12, so the `dynamicColor` parameter, the `SDK_INT` check and the purple fallback schemes are gone.
 - **Deleted, with approval:** `Color.kt`, `Type.kt`, `values/colors.xml`, `ExampleUnitTest.kt` and `ExampleInstrumentedTest.kt`.
 - **`bodyLarge`:** the template's version lacked Material's `lineHeightStyle`, so switching to the default could have moved list titles. Screenshots of the Songs list on the old and new builds are pixel-identical in the list area (4 differing bytes in the whole screen below the status bar), so in practice nothing moved.
-- **Lint:** down from 26 to 17 issues. The unused colors and `ObsoleteSdkInt` are gone.
+- **Lint:** down from 25 to 17 issues. The unused colors and `ObsoleteSdkInt` are gone. (First recorded as "26 to 17": `grep -c '<issue'` also counted the report's `<issues>` root element.)
 
 Original finding:
 
@@ -114,7 +114,27 @@ Original finding:
 
 ## Medium effort
 
-### 8. Content isn't kept clear of side system bars and cutouts
+### 8. Content isn't kept clear of side system bars and cutouts ✅ Done 2026-11-28
+
+Text and buttons now use `WindowInsets.safeDrawing.only(Horizontal)`, while art and backgrounds still run edge to edge:
+- **Library and screen headers:** `LibraryTabs` and `ScreenHeader`. `LibraryTabs` also clips at the inset edge, so titles that slide off to the side aren't drawn into the cutout gap.
+- **Mini-player.**
+- **Queue:** the header, and the list's content padding, which is now horizontal + bottom `safeDrawing` instead of `navigationBars`.
+- **Artist and album pages:** the hero's back button and title, the album cards, the section headings and the track rows. They share a `SideInsets` value in `DetailComponents.kt`.
+
+`Scaffold` already handled the library lists: its default content insets are `systemBars.union(displayCutout)`, read from the Material 3 source.
+
+Checked on the emulator in landscape with 3-button navigation and the "tall" cutout, comparing screenshots before and after:
+- **Before:**
+  - the header titles, the mini-player art, the artist and album back button and title, and the queue header and rows were all in the cutout area;
+  - the mini-player's **Next button** and the queue's "2 of 312" were under the navigation bar.
+- **After:** all of that is clear.
+
+In portrait with gesture navigation, screenshots of the old and new builds are pixel-identical.
+
+**New finding while testing:** in landscape, Now Playing's album art collapses to a thin line, because the controls take all the height. That's a layout problem, not an inset one, and it isn't fixed here.
+
+Original finding:
 
 The artist page, album page, library tabs, mini-player and queue only pad for the status bar at the top and the navigation bar at the bottom.
 

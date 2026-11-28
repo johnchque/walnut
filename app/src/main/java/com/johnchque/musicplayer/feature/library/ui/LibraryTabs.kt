@@ -3,6 +3,11 @@ package com.johnchque.musicplayer.feature.library.ui
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -21,6 +26,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.onPlaced
 import androidx.compose.ui.layout.positionInParent
@@ -47,6 +53,10 @@ fun LibraryTabs(titles: List<String>, pagerState: PagerState, modifier: Modifier
         Row(
             modifier = Modifier
                 .statusBarsPadding()
+                // Clear of a side navigation bar or cutout in landscape; the surface stays full width.
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+                // Titles that slid off to the side are hidden at the inset edge, not drawn into it.
+                .clipToBounds()
                 .height(64.dp)
                 .padding(horizontal = 4.dp)
                 // Lay titles out at their natural width even if they don't all fit; the extra slides off-screen.

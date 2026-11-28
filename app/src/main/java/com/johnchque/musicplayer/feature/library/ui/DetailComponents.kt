@@ -6,6 +6,11 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -50,15 +55,19 @@ import com.johnchque.musicplayer.feature.library.domain.Song
 internal fun DetailHero(artworkUri: Uri?, title: String, subtitle: String, onBack: () -> Unit) {
     BoxWithConstraints(Modifier.fillMaxWidth()) {
         Box(Modifier.fillMaxWidth().height(min(maxWidth, MaxHeroHeight))) {
+            // The art and scrim run edge to edge; the button and text keep clear of side bars and cutouts.
             AlbumArt(artworkUri = artworkUri, shape = RectangleShape, modifier = Modifier.fillMaxSize())
             Box(Modifier.fillMaxSize().background(HeroScrim))
             IconButton(
                 onClick = onBack,
-                modifier = Modifier.padding(8.dp).background(Color.Black.copy(alpha = 0.35f), CircleShape),
+                modifier = Modifier
+                    .windowInsetsPadding(SideInsets)
+                    .padding(8.dp)
+                    .background(Color.Black.copy(alpha = 0.35f), CircleShape),
             ) {
                 Icon(painterResource(R.drawable.ic_arrow_back), stringResource(R.string.artist_back), tint = Color.White)
             }
-            Column(Modifier.align(Alignment.BottomStart).padding(16.dp)) {
+            Column(Modifier.align(Alignment.BottomStart).windowInsetsPadding(SideInsets).padding(16.dp)) {
                 Text(
                     title,
                     style = MaterialTheme.typography.headlineMedium,
@@ -84,7 +93,7 @@ internal fun heroArtSize(windowWidthPx: Int, density: Density): IntSize =
 @Composable
 internal fun TrackRow(song: Song, isCurrent: Boolean, onClick: () -> Unit, showArtist: Boolean = false) {
     ListItem(
-        modifier = Modifier.clickable(onClick = onClick),
+        modifier = Modifier.windowInsetsPadding(SideInsets).clickable(onClick = onClick),
         leadingContent = {
             Text(
                 song.trackOnDisc?.toString() ?: "–",
@@ -117,6 +126,13 @@ internal fun TrackRow(song: Song, isCurrent: Boolean, onClick: () -> Unit, showA
         },
     )
 }
+
+/**
+ * The left and right system insets (a side navigation bar or a display cutout in landscape).
+ * Text and buttons on the detail pages stay inside them; art and backgrounds run edge to edge.
+ */
+internal val SideInsets: WindowInsets
+    @Composable get() = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
 
 private val MaxHeroHeight = 420.dp
 private val TrackNumberWidth = 24.dp

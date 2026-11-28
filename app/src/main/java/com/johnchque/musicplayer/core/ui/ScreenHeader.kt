@@ -1,6 +1,11 @@
 package com.johnchque.musicplayer.core.ui
 
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -26,6 +31,7 @@ fun ScreenHeader(title: String, modifier: Modifier = Modifier) {
         Box(
             modifier = Modifier
                 .statusBarsPadding()
+                .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
                 .height(64.dp)
                 .padding(horizontal = 16.dp),
             contentAlignment = Alignment.CenterStart,

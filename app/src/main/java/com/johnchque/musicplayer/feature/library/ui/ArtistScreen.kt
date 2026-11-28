@@ -14,6 +14,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
@@ -161,7 +162,7 @@ private fun ArtistHero(detail: ArtistDetail, onBack: () -> Unit) {
 
 @Composable
 private fun AlbumCards(albums: List<ArtistAlbum>, onAlbumClick: (ArtistAlbum) -> Unit) {
-    Column(Modifier.fillMaxWidth()) {
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(SideInsets)) {
         Text(
             stringResource(R.string.artist_albums),
             style = MaterialTheme.typography.titleMedium,
@@ -203,7 +204,7 @@ private fun AlbumCard(album: ArtistAlbum, onClick: () -> Unit) {
 
 @Composable
 private fun AlbumHeader(album: ArtistAlbum) {
-    Column(Modifier.fillMaxWidth().padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)) {
+    Column(Modifier.fillMaxWidth().windowInsetsPadding(SideInsets).padding(start = 16.dp, end = 16.dp, top = 24.dp, bottom = 4.dp)) {
         Text(
             album.title ?: stringResource(R.string.unknown_album),
             style = MaterialTheme.typography.titleMedium,
