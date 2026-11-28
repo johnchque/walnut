@@ -18,7 +18,7 @@ import com.johnchque.musicplayer.feature.library.ui.AlbumRoute
 import com.johnchque.musicplayer.feature.library.ui.ArtistRoute
 import com.johnchque.musicplayer.feature.library.ui.LibraryRoute
 import com.johnchque.musicplayer.feature.playback.ui.MiniPlayer
-import com.johnchque.musicplayer.feature.playback.ui.MiniPlayerHeight
+import com.johnchque.musicplayer.feature.playback.ui.miniPlayerHeight
 import com.johnchque.musicplayer.feature.playback.ui.NowPlayingRoute
 import com.johnchque.musicplayer.feature.playback.ui.PlayerSheetScaffold
 import com.johnchque.musicplayer.feature.playback.ui.PlayerViewModel
@@ -49,7 +49,7 @@ fun AppRoot(playerViewModel: PlayerViewModel = viewModel(factory = PlayerViewMod
 
     PlayerSheetScaffold(
         showPlayer = hasPlayer,
-        collapsedHeight = MiniPlayerHeight,
+        collapsedHeight = miniPlayerHeight(),
         collapsedContent = { expand ->
             MiniPlayer(
                 nowPlaying = nowPlaying,

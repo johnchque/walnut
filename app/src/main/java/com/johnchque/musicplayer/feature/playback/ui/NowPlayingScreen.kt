@@ -74,7 +74,8 @@ fun NowPlayingRoute(viewModel: PlayerViewModel, onCollapse: () -> Unit) {
     val queue by viewModel.queue.collectAsStateWithLifecycle()
     val queueListState = rememberLazyListState()
     QueueSheetScaffold(
-        headerHeight = QueueHeaderHeight,
+        // 64 dp, taller with large font sizes so the header's two lines aren't cut off.
+        headerHeight = twoLineBarHeight(MaterialTheme.typography.titleSmall, MaterialTheme.typography.bodySmall),
         header = { expanded, toggle -> QueueHeader(queue, expanded, toggle) },
         queue = {
             // Opens at the playing song, with the one before it in view for context.
@@ -143,8 +144,6 @@ private fun QueueHeader(queue: PlayQueue, expanded: Boolean, toggle: () -> Unit)
         }
     }
 }
-
-private val QueueHeaderHeight = 64.dp
 
 @Composable
 fun NowPlayingScreen(

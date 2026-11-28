@@ -27,13 +27,18 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.johnchque.musicplayer.R
 import com.johnchque.musicplayer.core.ui.AlbumArt
 import com.johnchque.musicplayer.feature.playback.data.NowPlaying
 
-/** Height of the mini-player, and so of the collapsed player sheet above the navigation bar. */
-val MiniPlayerHeight = 64.dp
+/**
+ * Height of the mini-player, and so of the collapsed player sheet above the navigation bar:
+ * 64 dp, taller with large font sizes so its two lines of text aren't cut off.
+ */
+@Composable
+fun miniPlayerHeight(): Dp = twoLineBarHeight(MaterialTheme.typography.titleSmall, MaterialTheme.typography.bodySmall)
 
 private val MiniPlayerArtSize = 44.dp
 
@@ -50,7 +55,7 @@ fun MiniPlayer(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .height(MiniPlayerHeight)
+            .height(miniPlayerHeight())
             .clickable(onClickLabel = stringResource(R.string.player_open), onClick = onClick)
             // Claims horizontal drags so a sideways swipe isn't taken as a tap (which would open
             // Now Playing). Vertical drags still reach the player sheet.

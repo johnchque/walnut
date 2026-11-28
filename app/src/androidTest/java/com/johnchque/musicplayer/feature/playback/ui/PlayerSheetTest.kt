@@ -38,9 +38,9 @@ class PlayerSheetTest {
     private fun show() = composeRule.setContent {
         PlayerSheetScaffold(
             showPlayer = showPlayer,
-            collapsedHeight = MiniPlayerHeight,
+            collapsedHeight = miniPlayerHeight(),
             collapsedContent = { expand ->
-                Text("Mini", Modifier.fillMaxWidth().height(MiniPlayerHeight).clickable(onClick = expand))
+                Text("Mini", Modifier.fillMaxWidth().height(miniPlayerHeight()).clickable(onClick = expand))
             },
             expandedContent = { Text("Full", Modifier.fillMaxSize()) },
         ) {

@@ -142,7 +142,20 @@ The artist page, album page, library tabs, mini-player and queue only pad for th
 - **Impact:** in landscape with 3-button navigation or a cutout, buttons and text go under the bar.
 - **Work:** use `safeDrawing` horizontal padding in about five places.
 
-### 9. Fixed heights may clip text at large font sizes
+### 9. Fixed heights may clip text at large font sizes ✅ Done 2026-11-28
+
+Measured first, at `font_scale` 2.0 (the maximum) on the emulator:
+- **Queue header:** clipped. Its second line ("Next: …") lost its descenders.
+- **Mini-player:** fit, but with no room to spare.
+- **Library header and `ScreenHeader`:** single lines with room to spare, so left as they are.
+
+**Fix:** a new `twoLineBarHeight(first, second)` in `BarHeight.kt` works out the height as the two text styles' line heights converted to dp, plus 8 dp above and below, with a minimum of 64 dp. The mini-player (`miniPlayerHeight()`, which replaces the `MiniPlayerHeight` constant) and the queue header both use it. The bottom sheets also use these heights as their peek heights, which is why they're calculated rather than measured. On Android, `TextUnit.toDp()` uses the same nonlinear `FontScaleConverter` as text rendering (checked in the Compose ui-unit 1.12.1 source), so the bars grow exactly as much as the text.
+
+**Checked on the emulator:**
+- **200%:** both bars are taller, and the queue header's second line is no longer cut off.
+- **100%:** the formula gives 52 dp, so the 64 dp minimum applies. The mini-player sits in exactly the same place as before.
+
+Original finding:
 
 `MiniPlayerHeight`, the queue header, `ScreenHeader` and `LibraryTabs` are each fixed at 64dp and hold one or two lines of text.
 
