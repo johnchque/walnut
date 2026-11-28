@@ -1,6 +1,5 @@
 package com.johnchque.musicplayer.feature.playback.ui
 
-import android.net.Uri
 import android.os.SystemClock
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -41,8 +40,6 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.blur
-import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.BlendMode
@@ -171,7 +168,7 @@ fun NowPlayingScreen(
     // header) already is.
     val insets = if (insetBottom) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal
     Box(modifier.fillMaxSize()) {
-        BlurredBackdrop(nowPlaying.artworkUri)
+        CoverGradientBackdrop(nowPlaying.artworkUri)
         NowPlayingContent(
             nowPlaying = nowPlaying,
             onCollapse = onCollapse,
@@ -186,50 +183,6 @@ fun NowPlayingScreen(
         )
     }
 }
-
-/**
- * The art, heavily blurred, filling the screen behind Now Playing, under a surface-colored scrim
- * so the theme's text colors stay readable over any cover.
- *
- * The art is mirrored top to bottom (not rotated), so the backdrop doesn't simply repeat the
- * hero art behind it.
- *
- * The blur runs on a small copy of the art that's then scaled up, so the GPU blurs a few thousand
- * pixels instead of the whole screen, and the decode is served from the hero art's cache entry.
- */
-@Composable
-private fun BlurredBackdrop(artworkUri: Uri?) {
-    Box(Modifier.fillMaxSize().clipToBounds()) {
-        AlbumArt(
-            artworkUri = artworkUri,
-            shape = RectangleShape,
-            showPlaceholderIcon = false,
-            modifier = Modifier.scaledToCover(mirrorVertically = true).size(BackdropArtSize).blur(BackdropBlurRadius),
-        )
-        Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface.copy(alpha = BackdropScrimAlpha)))
-    }
-}
-
-/**
- * Lays the content out at its own size, then scales it about its center until it covers the
- * parent, optionally mirrored top to bottom.
- */
-private fun Modifier.scaledToCover(mirrorVertically: Boolean = false) = layout { measurable, constraints ->
-    val placeable = measurable.measure(Constraints())
-    val width = constraints.maxWidth
-    val height = constraints.maxHeight
-    val scale = maxOf(width.toFloat() / placeable.width, height.toFloat() / placeable.height)
-    layout(width, height) {
-        placeable.placeWithLayer((width - placeable.width) / 2, (height - placeable.height) / 2) {
-            scaleX = scale
-            scaleY = if (mirrorVertically) -scale else scale
-        }
-    }
-}
-
-private val BackdropArtSize = 48.dp
-private val BackdropBlurRadius = 6.dp
-private const val BackdropScrimAlpha = 0.45f
 
 @Composable
 private fun NowPlayingContent(
@@ -346,7 +299,7 @@ private val HandleHeight = 4.dp
 
 /**
  * Fades the bottom [HeroFadeFraction] of the content to transparent, so the hero art melts into
- * the blurred backdrop. The gradient masks the content in its own offscreen layer, which is only
+ * the colour backdrop. The gradient masks the content in its own offscreen layer, which is only
  * redrawn when the content changes (a new cover), not while the rest of the screen animates.
  */
 private fun Modifier.fadeOutBottom() = this

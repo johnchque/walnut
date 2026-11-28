@@ -6,6 +6,7 @@
 
 package com.johnchque.musicplayer.feature.playback.ui
 
+import androidx.activity.BackEventCompat
 import androidx.activity.compose.PredictiveBackHandler
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.AnimationVector1D
@@ -263,7 +264,11 @@ fun QueueSheetScaffold(
  * Back closes a sheet, previewed as Material's own sheets do (`ModalBottomSheet`): while the back
  * gesture is in progress the sheet shrinks a little towards its bottom edge ([predictiveBackSheet]),
  * releasing closes it ([onBack]) and cancelling springs it back. [progress] is the gesture's
- * progress through Material's predictive back easing, 0..1. A plain back press just calls [onBack].
+ * progress through Material's predictive back easing, 0..1.
+ *
+ * A back button or key press (3-button navigation, a hardware key) isn't previewed: it can arrive
+ * as back events too, but marked [BackEventCompat.EDGE_NONE] ("not triggered by an edge swipe"),
+ * and those just close the sheet without shrinking it first.
  */
 @Composable
 private fun SheetPredictiveBackHandler(
@@ -275,7 +280,11 @@ private fun SheetPredictiveBackHandler(
     val currentOnBack by rememberUpdatedState(onBack)
     PredictiveBackHandler(enabled) { events ->
         try {
-            events.collect { progress.snapTo(PredictiveBackEasing.transform(it.progress)) }
+            events.collect { event ->
+                if (event.swipeEdge != BackEventCompat.EDGE_NONE) {
+                    progress.snapTo(PredictiveBackEasing.transform(event.progress))
+                }
+            }
             currentOnBack()
         } finally {
             // Completed or cancelled, the sheet goes back to full size (as it closes, if completed).
