@@ -8,11 +8,11 @@ Written in Kotlin with Jetpack Compose and Media3, for Android 12 and newer.
 
 ## Features
 
-- **Library:** your music, sorted by artist or by song. Swipe between the two lists; the app opens on Artists.
+- **Library:** your music, sorted by artist or by song. Swipe between the two lists or tap their tabs; the app opens on Artists.
 - **Artist pages:** the artist's albums as cards, then every song grouped by album, in disc and track order.
 - **Album pages:** the cover, year, song count and length, then the tracks, with "Disc 1" and "Disc 2" headings on multi-disc albums and each song's artist on compilations.
 - **Fast scrolling:** a draggable handle on the Artists list jumps through long libraries.
-- **Player:** a mini-player at the bottom that slides up into a full Now Playing screen with the album cover, a seek bar, shuffle and repeat.
+- **Player:** a mini-player at the bottom that slides up into a full Now Playing screen with the album cover, a seek bar, shuffle and repeat. Its background is made from the cover's colors.
 - **Queue:** slide up from the bottom of Now Playing to see what's playing next. Drag songs by their handle to reorder them, or tap one to play it. Shuffle reorders the queue itself, so the queue always shows exactly what plays next.
 - **Background playback:** controls in the notification and on the lock screen, and support for headphone and Bluetooth buttons. Playback pauses when headphones are unplugged.
 - **Picks up where you left off:** the queue and position are saved, so after a restart, or after Android closes the app, play continues from the same spot. Media buttons and Bluetooth can resume it too.
@@ -22,10 +22,12 @@ Written in Kotlin with Jetpack Compose and Media3, for Android 12 and newer.
 
 ## Requirements
 
-- A device or emulator running Android 12 or newer. The app's minimum SDK is 31.
-  - **Note:** the app has only been tested on Android 16. It should work on Android 12 to 15: lint finds no APIs newer than Android 12 used without a version check. But the Android 12 storage-permission path and other behavior on those versions haven't been tried on a device yet.
+- A device or emulator running Android 12 or newer (minimum SDK 31).
 - Music files on the device (MP3, FLAC, AAC, Ogg and other formats Android's media scanner indexes).
 - The app asks for one permission to read your library: **Music and audio** (`READ_MEDIA_AUDIO`) on Android 13 and newer, or storage access (`READ_EXTERNAL_STORAGE`) on Android 12.
+
+> [!NOTE]
+> The app has only been tested on Android 16. It should work on Android 12 to 15, since lint finds no newer APIs used without a version check, but the Android 12 storage permission and other behavior on those versions haven't been tried on a device yet.
 
 ## Building
 
@@ -37,7 +39,7 @@ Written in Kotlin with Jetpack Compose and Media3, for Android 12 and newer.
    ./gradlew :app:installDebug     # build and install on a connected device
    ```
 
-   The build needs JDK 17 or later. Android Studio's bundled JDK works. From a terminal on macOS:
+   Gradle runs on JDK 25 (set in `gradle/gradle-daemon-jvm.properties`). Android Studio's bundled JDK is 25, and from a terminal Gradle downloads it on the first build if your JDK is a different version. To use Studio's JDK from a terminal on macOS:
 
    ```sh
    export JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"
@@ -55,6 +57,8 @@ The instrumented tests uninstall the app when they finish, which also removes a 
 ```sh
 ./gradlew :app:connectedDebugAndroidTest -Pandroid.injected.androidTest.leaveApksInstalledAfterRun=true
 ```
+
+GitHub Actions runs the unit tests on every push to `main` and on every pull request.
 
 ## How it's built
 
@@ -75,7 +79,10 @@ A few principles run through the code:
 - **Stable APIs only:** no experimental or unstable AndroidX/Media3 APIs, with two documented exceptions (Material 3's `BottomSheetScaffold` and Media3's playback resumption callback).
 - **Small and light:** no third-party libraries beyond AndroidX, Media3 and Kotlin's own.
 
-[`docs/PLAN.md`](docs/PLAN.md) holds the full plan, the decisions behind it and the measurements taken along the way.
+## Project docs
+
+- [`docs/PLAN.md`](docs/PLAN.md): the plan and build log, with each milestone, the decisions behind it and the measurements taken along the way.
+- [`docs/REVIEW.md`](docs/REVIEW.md): a review of the codebase against Google's Android and Media3 guidelines, with what was fixed and what was left, and why.
 
 ## Developer scripts
 
@@ -97,9 +104,11 @@ Planned next, roughly in order:
 - Album art in the lists, and images for artists
 - Albums and Folders tabs
 - Search
-- Release builds with R8 and a Baseline Profile, measured on real devices
+- Screen readers announcing which song is playing
+- A Now Playing layout that fits landscape
+- A Baseline Profile, and speed measurements on real devices
 
-See [`docs/PLAN.md`](docs/PLAN.md) for details.
+See the [status table in `docs/PLAN.md`](docs/PLAN.md#status) for details.
 
 ## License
 

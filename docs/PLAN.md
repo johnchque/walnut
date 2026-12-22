@@ -1,19 +1,33 @@
-# Walnut v1 Plan
+# Walnut: Plan and Build Log
 
-As of 2026-10-23.
+Started 2026-10-23. Last updated 2026-12-23.
 
-Goal: a minimal first version that scans device music through MediaStore, lists the songs, and plays them in the background with notification controls. Track switching speed is the top priority.
+**Goal:** a fast, minimal offline music player. It scans the device's music through MediaStore, lists it, and plays it in the background with notification controls. How quickly songs switch is the top priority.
 
-## Current project state
+This file is both the plan and a record of how each part was built and checked. Each milestone keeps the notes from when it was done. Where something changed later, a dated note says so in place. For the follow-up review against Google's guidelines, see [`REVIEW.md`](REVIEW.md).
 
-The project is a fresh Android Studio Compose template.
+## Status
 
-- **Build:** AGP 9.4.1 with built-in Kotlin, which is why there's no `kotlin-android` plugin. Gradle 9.6, `minSdk 36`, `compileSdk`/`targetSdk 37`, Java 11 target.
-- **Dependencies:** the version catalog exists, but `core-ktx 1.10.1`, `lifecycle 2.6.1` and `activity-compose 1.8.0` are old template defaults. There's no Media3, Room or KSP yet.
-- **Code:** one `MainActivity` showing "Hello Android" and an empty manifest.
-- **Version control:** the project isn't a git repository yet.
+| Area | State |
+|---|---|
+| M0–M4: build setup, library scan, Room cache, background playback, mini-player | ✅ Done |
+| M5: switching speed | ✅ Done (emulator numbers; real-device numbers still to record) |
+| M6: Now Playing | ✅ Done (landscape layout still open) |
+| M7: remember the queue, resume playback | ✅ Done |
+| Home-screen widget, play queue, app icon | ✅ Done |
+| M8: browse | Artists tab, artist and album pages done; Albums and Folders tabs open |
+| M9: artwork and search | Art in the player done; art in lists and search open |
+| M10: release build and performance | R8 on; Baseline Profile and real-device checks open |
 
-The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android 16 the lowest supported version.
+## Starting point (2026-10-23)
+
+The project started as a fresh Android Studio Compose template:
+
+- **Build:** AGP 9.4.1 with built-in Kotlin, which is why there's no `kotlin-android` plugin. Gradle 9.6, `minSdk 36`, `compileSdk`/`targetSdk 37` (Android 17), Java 11 target.
+- **Dependencies:** a version catalog with old template defaults (`core-ktx 1.10.1`, `lifecycle 2.6.1`, `activity-compose 1.8.0`), and no Media3, Room or KSP.
+- **Code:** one `MainActivity` showing "Hello Android", and an empty manifest.
+
+M0 raised the Java target to 17, and `minSdk` was later lowered to 31, Android 12 ([decision 6](#decisions)).
 
 ## What the docs say
 
@@ -25,7 +39,7 @@ The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android
 | [Foreground service](https://developer.android.com/media/media3/session/background-playback) | Needs `FOREGROUND_SERVICE` and `FOREGROUND_SERVICE_MEDIA_PLAYBACK`. The service needs `foregroundServiceType="mediaPlayback"`, `exported="true"` and the `androidx.media3.session.MediaSessionService` intent filter. |
 | Notifications | Media-session notifications are exempt from `POST_NOTIFICATIONS` (from prior knowledge, not the pages linked here), so v1 doesn't need to ask for it. Media3's default notification provider builds the notification. |
 | [Android 16 changes](https://developer.android.com/about/versions/16/behavior-changes-16) | Edge-to-edge can't be turned off, and `onBackPressed` isn't called (use `BackHandler`). `MediaStore.getVersion()` now differs per app, so only compare it for equality, never parse it. |
-| [Preloading](https://developer.android.com/media/media3/exoplayer/preloading-media) | `ExoPlayer.Builder.setPreloadConfiguration(...)` preloads the next items in the player's own playlist, which is what v1 needs. `DefaultPreloadManager` is built for feeds and carousels with several players. |
+| [Preloading](https://developer.android.com/media/media3/exoplayer/preloading-media) | `ExoPlayer.Builder.setPreloadConfiguration(...)` preloads the next items in the player's own playlist, which is what v1 would need, but it's `@UnstableApi`, so it isn't used (see M5). `DefaultPreloadManager` is built for feeds and carousels with several players. |
 
 ## How track switching stays fast
 
@@ -34,47 +48,47 @@ The project targets SDK 37 (Android 17), not 36. `minSdk 36` still makes Android
 - **One player for the whole session.** A single `ExoPlayer` lives inside `PlaybackService`. We never create, release or re-prepare a player per track.
 - **The song list is the queue.** Tapping a song when the queue already matches the list just calls `seekTo(index, 0)`, a jump inside an already-prepared playlist. We only call `setMediaItems(list, index, 0)` when the list itself changes, which costs more because the whole list crosses process boundaries.
 - **Light `MediaItem`s.** Each item carries only an ID, the `content://` URI, title, artist and an artwork URI. No embedded artwork bytes, so queue updates stay cheap with 10k+ songs.
-- **Preload the next track.** `setPreloadConfiguration` keeps the next track decoded and ready, so next/previous and track-to-track transitions are near-instant. ExoPlayer playlists are gapless by default.
+- **Gapless playlists.** ExoPlayer plays playlist items back to back with no gap by default. Preloading the next track with `setPreloadConfiguration` was planned too, but dropped because it's `@UnstableApi`.
 - **Measure before tuning.** Log the time from tap to `isPlaying = true` in milliseconds. Changes to `LoadControl` buffering or experimental options like `enablePerStreamMediaProgression()` wait until there are real numbers.
 
 ## Package layout (single `:app` module)
 
+As of 2026-12-23. The package is still `com.johnchque.musicplayer` from before the app was named Walnut.
+
 ```
 com.johnchque.musicplayer
-├── MusicPlayerApp.kt            // Application + simple AppContainer (manual DI)
+├── MusicPlayerApp.kt, MainActivity.kt, AppRoot.kt
 ├── core/
-│   ├── database/AppDatabase.kt
-│   ├── permissions/
-│   └── ui/theme/                // existing theme moves here
+│   ├── database/     AppDatabase (Room, schema in app/schemas/)
+│   ├── di/           AppContainer (hand-written dependency container)
+│   ├── media/        MediaStore URIs
+│   ├── permissions/  AudioPermission
+│   └── ui/           AlbumArt, FastScrollbar, ScreenHeader, ScreenTransitions, theme/
 └── feature/
     ├── library/
-    │   ├── data/   LibraryScanner, MediaStoreScanner, SongMapper, SongEntity, SongDao,
-    │   │           PrefsLibrarySyncState, LibraryRepository
-    │   ├── domain/ Song
-    │   └── ui/     LibraryViewModel, SongListScreen
+    │   ├── data/     MediaStoreScanner, SongDao, LibraryRepository, sync state
+    │   ├── domain/   Song, Artist, ArtistDetail, AlbumDetail
+    │   └── ui/       LibraryScreen, SongListScreen, ArtistScreen, AlbumScreen, LibraryViewModel
     ├── playback/
-    │   ├── service/ PlaybackService (MediaSessionService + ExoPlayer)
-    │   ├── data/    PlayerConnection (MediaController → StateFlow), MediaItems
-    │   └── ui/      MiniPlayer
-    └── widget/      PlayerWidgetProvider, PlayerWidget, PlayerWidgetUpdater
+    │   ├── service/  PlaybackService (MediaSessionService + ExoPlayer), PlaybackStateSaver
+    │   ├── data/     PlayerConnection (MediaController → StateFlow), queue and timing helpers
+    │   └── ui/       PlayerSheet, MiniPlayer, NowPlayingScreen, QueueList, SeekBar
+    └── widget/       PlayerWidgetProvider, PlayerWidget, PlayerWidgetUpdater
 ```
 
-v1 uses a small hand-written dependency container instead of Hilt: one less KSP processor and faster builds. Hilt can come later.
+A small hand-written dependency container replaces Hilt: one less KSP processor and faster builds.
 
 ## Milestones
 
 Each milestone ends with a check you can run.
 
 ### M0 – Build setup
-- [x] Run `git init` (the repo already existed with an initial commit).
 - [x] Update the stale libraries in the version catalog.
 - [x] Add Media3 (`exoplayer`, `session`), Room (`runtime`, `ktx`, `compiler`), the KSP and Room plugins, `kotlinx-coroutines-guava` (to `await()` the `MediaController` future) and `lifecycle-viewmodel-compose`.
 - [x] Raise the Java target to 17.
 - **Check:** `./gradlew assembleDebug testDebugUnitTest` passes. ✅ 2026-10-23
 
-Versions used: Media3 1.11.1, Room 2.8.5, KSP 2.3.12, Compose BOM 2026.09.00, core-ktx 1.19.1, lifecycle 2.11.0, activity-compose 1.13.0, coroutines 1.10.2. The build uses Kotlin Gradle plugin 2.2.10, bundled with AGP 9.4.1. Coroutines stays on 1.10.2 to match it: 1.11.0 is the latest, but it may not work with Kotlin 2.2.
-
-No Java is on PATH. To build from a terminal, set `JAVA_HOME="/Applications/Android Studio.app/Contents/jbr/Contents/Home"`.
+Versions used: Media3 1.11.1, Room 2.8.5, KSP 2.3.12, Compose BOM 2026.09.00, core-ktx 1.19.1, lifecycle 2.11.0, activity-compose 1.13.0, coroutines 1.10.2. The build uses Kotlin Gradle plugin 2.2.10, bundled with AGP 9.4.1. Coroutines stays on 1.10.2 to match it: 1.11.0 is the latest, but it may not work with Kotlin 2.2. To build from a terminal, see the README's [Building](../README.md#building) section.
 
 ### M1 – Permission and MediaStore scan, shown straight from memory
 - [x] Request `READ_MEDIA_AUDIO`, with a "grant access" screen if it's denied.
@@ -90,6 +104,26 @@ No Java is on PATH. To build from a terminal, set `JAVA_HOME="/Applications/Andr
 
 How it works: the fingerprint is `getVersion()` plus `getGeneration()` for each external volume, saved in SharedPreferences after each successful sync. The app syncs on every resume; when the fingerprint is unchanged, it skips the scan. Deletions run in chunks of 900 IDs to stay under SQLite's limit on bound variables.
 
+#### M2 follow-up – cheap automatic sync, plus pull-to-refresh (2026-10-24)
+The old fingerprint used MediaStore's volume-wide generation, which moves on **any** media change. On the emulator, adding one photo moved it (73707 → 73722) while the music files' highest generation stayed at 73671, so every photo or screenshot triggered a full rescan and rewrote every row.
+- **Audio-only fingerprint** (`MediaStoreScanner.fingerprint`, now `suspend` and off the main thread): per external volume, the highest `generation_modified` among music files plus their count (deletions don't move the generation), with MediaStore's version and the schema tag.
+- **Write only what changed:** `libraryChanges` compares the cache with the scan, and `SongDao.applyChanges` writes only the rows that differ, in one transaction. With no changes nothing is written, so Room doesn't re-query and the lists don't rebuild.
+- **Pull-to-refresh on the Songs page** (Material 3 `PullToRefreshBox`, stable) forces a rescan regardless of the fingerprint. The empty library is scrollable so the pull still works there.
+- **Logging:** debug builds log each outcome under the `LibrarySync` tag, for example `Sync: Skipped in 20 ms`.
+- **Checks:** ✅
+    - `LibraryChangesTest` (2) and `LibraryRepositoryTest` (+3: a rescan with no changes writes nothing, a forced sync rescans, the counts are right).
+    - `SongDaoTest.applyChanges…` (2, including 2,500 deletes in chunks).
+    - `LibraryScreenTest` (pulling down refreshes).
+    - On the emulator:
+
+    | Case | Result |
+    |---|---|
+    | Resume, nothing changed | skipped (20 ms) |
+    | Photo added | skipped (31 ms) |
+    | Song added | added 1 (52 ms) |
+    | Song deleted | removed 1 (7 ms) |
+    | Pull-to-refresh | scanned, nothing written (4 ms) |
+
 ### M3 – Background playback and notification
 - [x] `PlaybackService` holds the `ExoPlayer` and `MediaSession`, with audio focus handling on (`setAudioAttributes(..., true)`) and `setHandleAudioBecomingNoisy(true)` (pause when headphones are unplugged).
 - [x] Add the manifest permissions and the `<service>` entry.
@@ -104,7 +138,7 @@ How it works: the fingerprint is `getVersion()` plus `getGeneration()` for each 
     - **Not verified:** lock screen controls (the emulator has no screen lock) and pausing on headphone unplug (no headset on the emulator). Check both on a real device.
 
 Implementation notes:
-- `onTaskRemoved` uses the stable check from the Media3 docs (`playWhenReady`, item count, `STATE_ENDED`). `isPlaybackOngoing()` and `pauseAllPlayersAndStopSelf()` are `@UnstableApi`, and lint fails on them.
+- `onTaskRemoved` used the stable check from the Media3 docs (`playWhenReady`, item count, `STATE_ENDED`). `isPlaybackOngoing()` and `pauseAllPlayersAndStopSelf()` are `@UnstableApi`, and lint fails on them. **Changed 2026-11-28:** the override was removed in favor of Media3's default ([review item 4](REVIEW.md#4-the-custom-ontaskremoved-repeats-media3s-default)).
 - `onAddMediaItems` rebuilds the `content://` URI from the media ID whenever an item arrives without one. This also covers external controllers.
 - `PlayerConnection` connects in `MainActivity.onStart` and releases in `onStop`.
 
@@ -121,9 +155,7 @@ Implementation notes:
 - The play/pause icon follows `playWhenReady` (excluding the idle and ended states), not `isPlaying`, so it doesn't flicker while buffering.
 - The icons are four small vector drawables, so the large material-icons-extended library isn't needed.
 
-## Roadmap: M5–M10
-
-Proposed 2026-10-23. Switching speed comes first because it's the app's most important quality: a baseline measured now protects every later milestone from slowing it down. Each milestone still ends with a check you can run. Use stable APIs only; check for `@UnstableApi` before adopting anything new.
+**M5 onward** was proposed on 2026-10-23. Switching speed comes first because it's the app's most important quality: a baseline measured now protects every later milestone from slowing it down. Each milestone still ends with a check you can run. Use stable APIs only; check for `@UnstableApi` before adopting anything new.
 
 ### M5 – Switching speed: measure, then optimize
 Done 2026-10-24 on the API 36 emulator (debug build). Real-device numbers are still to be recorded with the same scripts.
@@ -151,11 +183,11 @@ Why the old taps were slow: every tap rebuilt and sent the whole queue. The `Med
 **Budget** (emulator, debug build; check again on the release build in M10): first tap ≤ 300 ms, tap ≤ 150 ms average, next/previous ≤ 100 ms average. Rerun `scripts/measure-switching.sh` after any change to playback or queue code.
 
 Options to go further (not done):
-- Preloading the next item would cut next/previous further, but needs an opt-in to `@UnstableApi` (your call).
+- Preloading the next item would cut next/previous further, but needs an `@UnstableApi` opt-in, which would be a new exception to [decision 3](#decisions).
 - A Perfetto trace of the `Switch:*` slices would show how the remaining ~70–100 ms splits between the session round trip, `prepare` and audio output start.
 
 ### M6 – Now Playing screen
-Done 2026-10-24, before M5 (the order was changed on request).
+Done 2026-10-24, before M5.
 
 - [x] Tapping the mini-player opens a full-screen player: title, artist, album, seek bar, elapsed and remaining time.
 - [x] Shuffle and repeat (off / all / one) using the stable `Player` methods.
@@ -186,15 +218,15 @@ The custom panel was replaced with Material 3's `BottomSheetScaffold` (decision 
     - Now Playing only exists while the sheet is at least partly open.
     - The library is hidden from accessibility while the sheet is open.
     - The sheet resets to collapsed when playback goes away.
-- **Back:** closes the sheet through `BackHandler`. Material's standard sheet has no predictive back preview, so the shrink effect from the custom panel is gone; the system's own back arrow animation still shows.
+- **Back:** closes the sheet through `BackHandler`. Material's standard sheet has no predictive back preview, so the shrink effect from the custom panel was gone. **Changed 2026-11-28:** both sheets have a predictive back animation again ([review item 11](REVIEW.md#11-closing-the-player-or-queue-with-back-has-no-predictive-animation)).
 - **Accessibility:** opening is the mini-player's "Open Now Playing" click action and closing is Now Playing's "Close Now Playing" button, since there's no drag handle and so none of its built-in actions.
 - **Checks:** `PlayerSheetTest` (6): starts collapsed, out of view before playback, tap opens, swipe down closes, swipe up opens, back closes, library hidden while open. On the emulator, drag up, drag down, the back key and the edge back gesture all work, and back when collapsed leaves the app.
 - **Still open:** in landscape the Now Playing content (square artwork up to 360 dp) is taller than the screen and cuts off the title and controls. This is a layout fix in `NowPlayingScreen`, separate from the sheet.
 
 #### M6 follow-up – smooth progress bar (2026-10-24)
 The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song change sent the new title and duration before the next poll brought the new position, and the bar sprang back after a seek.
-- **Position from events:** `PlayerConnection` no longer polls. Each player event records a `PositionSnapshot` (position, time taken, speed) together with the rest of `NowPlaying`, so a song change updates title, duration and position at once. The bar jumps straight to the start; there's deliberately no animation, as you asked.
-- **Smooth drawing:** `SeekBar` (`feature/playback/ui/SeekBar.kt`) is a custom bar drawn with stable foundation APIs. It reads the position only while drawing, so a frame loop (`withFrameMillis`) advances it at 60 fps without recomposing. The time labels recompose once a second through `derivedStateOf`. Material 3's `Slider` takes its value during composition, so it would recompose every frame.
+- **Position from events:** `PlayerConnection` no longer polls. Each player event records a `PositionSnapshot` (position, time taken, speed) together with the rest of `NowPlaying`, so a song change updates title, duration and position at once. The bar jumps straight to the start, with deliberately no animation.
+- **Smooth drawing:** `SeekBar` (`feature/playback/ui/SeekBar.kt`) is a custom bar drawn with stable foundation APIs. It reads the position only while drawing, so a frame loop (`withFrameMillis`) advances it at 60 fps without recomposing. **Changed 2026-11-28:** the frame loop was replaced by one that wakes only when the bar moves a whole pixel or the time ticks over to the next second: a few redraws a second for a typical song instead of 60–120. The time labels recompose once a second through `derivedStateOf`. Material 3's `Slider` takes its value during composition, so it would recompose every frame.
 - **Seeking:** after a seek, the bar holds the chosen position until the player reports again.
 - **Touch and accessibility:** tap and horizontal drag to seek, while vertical drags still move the player panel. Right-to-left layouts are supported. Accessibility gets progress information, the elapsed time as the state description, and set-progress.
 - **Checks:**
@@ -202,6 +234,11 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     - `NowPlayingScreenTest`, now 8 tests including tap-to-seek, accessibility progress and set-progress.
     - Emulator: 300 frames in 5 s while playing (60 fps, 1 janky frame), 0 frames while paused. After Next, title, 0:00 and the bar reset appear together.
 - **Tests:** they now use the `junit4.v2` compose rules (the v1 ones are deprecated). One instrumented run had a one-off "activity destroyed" failure; three reruns passed.
+
+#### M6 follow-up – Now Playing redesign (2026-11-28 to 2026-12-23)
+- **Background:** the cover's four strongest colors as large, soft blobs over the theme's surface (`CoverBlobBackdrop.kt`, colors in `BackdropColors.kt`). It replaces the earlier blurred-cover and gradient backgrounds. The colors are toned for the theme so text stays readable without an overlay. They're picked once per cover off the main thread, and painted once into a tiny image that each frame stretches across the screen, which costs about as much as a gradient fill.
+- **Controls:** shuffle and repeat moved into the title row. All player icons are rounded.
+- **Removed:** the audio file format details.
 
 ### M7 – Remember the queue, resume playback
 **Done 2026-10-24.**
@@ -250,11 +287,11 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
 - [x] Themed icons: a separate `ic_launcher_monochrome.xml` (the record's silhouette with the label ring, spindle hole and tonearm cut out), instead of relying on Android 16 QPR2's automatic theming.
 - [x] Made from one geometry with gradients and opacity only, so the design previews and the drawables match. Concepts compared on a design canvas (glass notes, then vinyl in sage, walnut and light oak).
 - **Check:** ✅ on the emulator's app drawer; lint clean. Not yet seen: the themed version on a device with themed icons on.
-- [ ] The old per-density `mipmap-*/ic_launcher*.webp` (10 files, 33 KB) are never used with minSdk 36; remove them once agreed.
+- [x] Removed the old per-density `mipmap-*/ic_launcher*.webp` (10 files, 33 KB) on 2026-12-23. They were never used, because every supported Android version (12 and up) takes the adaptive icon in `mipmap-anydpi`.
 
 ### M8 – Browse by album, artist and folder
 **Partly done 2026-10-24: Artists tab.**
-- [x] Tabs in the header ("Artists  Songs"; the app opens on Artists since 2026-10-25, Songs is one swipe left). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
+- [x] Tabs in the header. **Changed 2026-11-29:** the sliding titles described below were replaced by a fixed "Library" title over pill-shaped text tabs ("Artists", "Songs"); the pill follows the swipe, read only while drawing (`LibraryPillTabs.kt`). The original version: ("Artists  Songs"; the app opens on Artists since 2026-10-25, Songs is one swipe left). Swiping horizontally anywhere on the lists switches pages (`HorizontalPager`, stable); tapping a title does too.
     - The current title always sits at the left edge. On Artists, the title row has slid left so "Artists" is where "Songs" was and "Songs" is off-screen. The slide and the opacity (current title opaque, others dimmed) follow the swipe, and both are read only while drawing (`LibraryTabs`).
     - An off-screen title can't be tapped; swiping is the way back. TalkBack can still activate it, since it stays in the accessibility tree.
     - The titles have tab semantics for accessibility.
@@ -317,35 +354,15 @@ The bar looked jumpy for three reasons: it moved in 200 ms polling steps, a song
     - Reusable: `core/ui/FastScrollbar.kt`; the Songs list can take it next.
     - **Checks:** ✅ on the emulator with 300 tagged artists (`scripts/test-library.sh artists`): the handle appears on scroll and hides after; dragging halfway lands mid-alphabet; dragging to the bottom shows the last artist. All 46 instrumented tests pass (the `LibraryScreenTest` cases were flipped for Artists first). Not checked: a real swipe-back from the edge next to the handle (adb-injected touches skip system gestures).
 - [ ] The artist page still lists a second disc's tracks with no "Disc 2" label (the album page has them).
-- [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v2 → v3). Track number and year are already in the cache since v2.
+- [ ] Albums and Folders tabs; album artist and folder in the cache (another schema change, v4 → v5). Track number and year are already in the cache since v2.
 - **Check (remaining):** DAO tests for folder grouping and a migration test for the next schema change (the album query above needed none).
 
-#### M2 follow-up – cheap automatic sync, plus pull-to-refresh (2026-10-24)
-The old fingerprint used MediaStore's volume-wide generation, which moves on **any** media change. On the emulator, adding one photo moved it (73707 → 73722) while the music files' highest generation stayed at 73671, so every photo or screenshot triggered a full rescan and rewrote every row.
-- **Audio-only fingerprint** (`MediaStoreScanner.fingerprint`, now `suspend` and off the main thread): per external volume, the highest `generation_modified` among music files plus their count (deletions don't move the generation), with MediaStore's version and the schema tag.
-- **Write only what changed:** `libraryChanges` compares the cache with the scan, and `SongDao.applyChanges` writes only the rows that differ, in one transaction. With no changes nothing is written, so Room doesn't re-query and the lists don't rebuild.
-- **Pull-to-refresh on the Songs page** (Material 3 `PullToRefreshBox`, stable) forces a rescan regardless of the fingerprint. The empty library is scrollable so the pull still works there.
-- **Logging:** debug builds log each outcome under the `LibrarySync` tag, for example `Sync: Skipped in 20 ms`.
-- **Checks:** ✅
-    - `LibraryChangesTest` (2) and `LibraryRepositoryTest` (+3: a rescan with no changes writes nothing, a forced sync rescans, the counts are right).
-    - `SongDaoTest.applyChanges…` (2, including 2,500 deletes in chunks).
-    - `LibraryScreenTest` (pulling down refreshes).
-    - On the emulator:
-
-    | Case | Result |
-    |---|---|
-    | Resume, nothing changed | skipped (20 ms) |
-    | Photo added | skipped (31 ms) |
-    | Song added | added 1 (52 ms) |
-    | Song deleted | removed 1 (7 ms) |
-    | Pull-to-refresh | scanned, nothing written (4 ms) |
-
 ### M9 – Artwork and search
-**Partly done 2026-10-24: album art in the mini-player and Now Playing only** (scope set by you; no list art, no albums/artists work, no search yet).
-- [x] `AlbumArt` (`feature/playback/ui/AlbumArt.kt`) loads the album's art with the platform's `ContentResolver.loadThumbnail(albumUri, size, signal)` at the size it's laid out at. MediaStore generates and caches the thumbnail from the art embedded in the files.
+**Partly done 2026-10-24: album art in the mini-player and Now Playing only** (no list art and no search yet).
+- [x] `AlbumArt` (now `core/ui/AlbumArt.kt`) loads the album's art with the platform's `ContentResolver.loadThumbnail(albumUri, size, signal)` at the size it's laid out at. MediaStore generates and caches the thumbnail from the art embedded in the files.
     - No image library was added. Coil 3.5+ needs Kotlin 2.4, but the project compiles with 2.2.10 (bundled with AGP 9.4.1), and two images don't need one.
     - The load runs on `Dispatchers.IO` and is cancelled through a `CancellationSignal` when the song changes.
-    - Bitmaps go in a 24 MB in-memory LRU cache. New art appears immediately, with no fade (as you asked).
+    - Bitmaps go in a 24 MB in-memory LRU cache. New art appears immediately, with no fade.
     - Albums without art fall back to the music-note placeholder.
 - [x] Mini-player: 44 dp art at the start. Now Playing: the art replaces the placeholder square.
 - [x] Notification and lock screen: these use the cover embedded in the file, which Media3 reads during playback.
@@ -356,10 +373,10 @@ The old fingerprint used MediaStore's volume-wide generation, which moves on **a
 - [ ] Search across songs, albums and artists from the cached library (Material 3's `SearchBar` is experimental; the stable `TextField` can be used instead).
 
 ### M10 – Release build and performance
-> 2026-10-24: a release build with R8 was built temporarily, signed with the debug key, installed and run on the emulator for the swipe measurements in M8. It started, synced 5,000 songs and played with no crashes, and the APK was 3.5 MB. `optimization.enable` is still `false` in the repo.
-- [ ] Turn on R8 for release builds. It's off now (`optimization.enable = false`).
+> 2026-10-24: a release build with R8 was built temporarily, signed with the debug key, installed and run on the emulator for the swipe measurements in M8. It started, synced 5,000 songs and played with no crashes, and the APK was 3.5 MB.
+- [x] Turn on R8 for release builds. Done 2026-11-28 ([review item 1](REVIEW.md#1-r8-is-off-for-release-builds)); the release APK is 4.0 MB.
 - [ ] Measure cold-start time and the M5 switching times on the release build, against the M5 budget.
-- [ ] Baseline Profile for startup and list scrolling. This normally needs a separate `:baselineprofile` module, which conflicts with the single-module rule, so decide before starting.
+- [ ] Baseline Profile for startup and list scrolling. This needs a separate `:baselineprofile` test module, which breaks the single-module layout, so decide before starting. The plan is in [review item 13](REVIEW.md#13-no-baseline-profile-or-startup-profile).
 - [ ] Real-device checklist: lock screen controls, headphone unplug, Bluetooth controls, a library of 10,000+ songs, and process death during playback.
 - **Check:** release APK builds and installs, the numbers are recorded here and meet the budgets, and every item on the device checklist passes.
 
@@ -369,9 +386,10 @@ Playlists, equalizer, tag editing, sleep timer, lyrics, Android Auto, `DefaultPr
 ## Decisions
 1. Keep `targetSdk 37`: **yes** (decided 2026-10-23).
 2. Hand-written dependency container instead of Hilt for v1: **yes** (decided 2026-10-23).
-3. Stable APIs only, with no `@OptIn` for experimental or unstable markers (decided 2026-10-24). The library's Material 3 `TopAppBar` (`@ExperimentalMaterial3Api`) was replaced by `core/ui/ScreenHeader`; the project has no opt-ins left.
-4. **One exception:** the player sheet uses Material 3's `BottomSheetScaffold` (`@ExperimentalMaterial3Api`), for a native Material feel (decided 2026-10-24). The opt-in is a file-level `@OptIn` in `feature/playback/ui/PlayerSheet.kt` only, so a Material update needs fixing in one place. It replaced the custom `AnchoredDraggable` panel from M6.
+3. Stable APIs only, with no `@OptIn` for experimental or unstable markers (decided 2026-10-24). The library's Material 3 `TopAppBar` (`@ExperimentalMaterial3Api`) was replaced by `core/ui/ScreenHeader`. The only opt-ins are the two approved exceptions below.
+4. **First exception:** the player sheet uses Material 3's `BottomSheetScaffold` (`@ExperimentalMaterial3Api`), for a native Material feel (decided 2026-10-24). The opt-in is a file-level `@OptIn` in `feature/playback/ui/PlayerSheet.kt` only, so a Material update needs fixing in one place. It replaced the custom `AnchoredDraggable` panel from M6.
 5. **Second exception:** playback resumption uses Media3's `MediaSession.Callback.onPlaybackResumption` and `MediaItemsWithStartPosition` (`@UnstableApi`), approved 2026-10-24 under the "commonly used" rule: Google's Media3 session demo and Gramophone implement it, and the Media3 guide offers no other way. The opt-in is on that one method in `PlaybackService.kt`.
+6. Lower `minSdk` from 36 to 31, Android 12 (done 2026-11-28). Android 12 is also the first version with dynamic color, which the theme always uses. Behavior on Android 12–15 hasn't been tried on a device yet.
 
 ## Sources
 - [Media3 release notes](https://developer.android.com/jetpack/androidx/releases/media3)
