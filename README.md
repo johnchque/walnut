@@ -1,4 +1,4 @@
-# Music Player
+# Walnut
 
 A fast, offline music player for Android, inspired by BlackPlayer EX. It plays the music already on your phone, with no account, no streaming and no tracking. Above all it's built so that switching songs feels instant.
 

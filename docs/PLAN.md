@@ -1,4 +1,4 @@
-# Music Player v1 Plan
+# Walnut v1 Plan
 
 As of 2026-10-23.
 

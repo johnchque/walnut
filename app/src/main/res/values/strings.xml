@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">Music Player</string>
+    <string name="app_name">Walnut</string>
     <string name="library_title">Library</string>
     <string name="library_tab_songs">Songs</string>
     <string name="library_tab_artists">Artists</string>
@@ -20,7 +20,7 @@
     </plurals>
     <string name="library_empty">No music found on this device.</string>
     <string name="unknown_artist">Unknown artist</string>
-    <string name="permission_rationale">Music Player needs access to your audio files to list and play your music.</string>
+    <string name="permission_rationale">Walnut needs access to your audio files to list and play your music.</string>
     <string name="permission_grant">Grant access</string>
     <string name="permission_open_settings">Open settings</string>
     <string name="player_play">Play</string>
@@ -46,7 +46,7 @@
     <string name="now_playing_title">Now playing</string>
     <string name="now_playing_from">Playing from %1$s</string>
     <!-- The playing file's format under the seek bar, e.g. "FLAC · 44.1 kHz". -->
-    <string name="widget_name">Music Player</string>
+    <string name="widget_name">Walnut</string>
     <string name="widget_description">Play, pause and skip from the home screen</string>
     <string name="widget_nothing_playing">Nothing playing</string>
     <string name="widget_tap_to_open">Tap to open</string>
