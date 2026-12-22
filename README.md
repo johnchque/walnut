@@ -1,5 +1,7 @@
 # Walnut
 
+[![Unit tests](https://github.com/johnchque/walnut/actions/workflows/unit-tests.yml/badge.svg)](https://github.com/johnchque/walnut/actions/workflows/unit-tests.yml)
+
 A fast, offline music player for Android, inspired by BlackPlayer EX. It plays the music already on your phone, with no account, no streaming and no tracking. Above all it's built so that switching songs feels instant.
 
 Written in Kotlin with Jetpack Compose and Media3, for Android 12 and newer.
