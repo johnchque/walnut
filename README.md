@@ -98,3 +98,9 @@ Planned next, roughly in order:
 - Release builds with R8 and a Baseline Profile, measured on real devices
 
 See [`docs/PLAN.md`](docs/PLAN.md) for details.
+
+## License
+
+Copyright (C) 2026 John Gustavo Choque Condori
+
+This program is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [`LICENSE`](LICENSE) for the full text.

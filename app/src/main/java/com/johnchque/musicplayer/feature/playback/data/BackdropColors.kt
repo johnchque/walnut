@@ -5,16 +5,18 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
 
-// Colours for Now Playing's background gradient, picked from the cover and toned for the theme.
+// Colours for Now Playing's background, picked from the cover and toned for the theme.
 // Plain math on ARGB ints, free of Android types, so it can be unit tested on the JVM.
 
 /**
- * The cover's two strongest distinct colours from a small decode ([argbPixels]), strongest first.
- * Pixels are grouped by hue, saturated ones counting more, so a cover's vivid colours win over a
- * muddy average of everything. A cover with one hue gives it twice; one with no clear hue (black
- * and white, grey) gives its average grey twice. Null when the decode has no opaque pixel.
+ * The cover's [count] strongest distinct colours from a small decode ([argbPixels]), strongest
+ * first. Pixels are grouped by hue, saturated ones counting more, so a cover's vivid colours win
+ * over a muddy average of everything. With fewer distinct hues than [count], they repeat in order
+ * (one hue fills every slot); a cover with no clear hue (black and white, grey) gives its average
+ * grey in every slot. Null when the decode has no opaque pixel.
  */
-fun coverColors(argbPixels: IntArray): Pair<Int, Int>? {
+fun coverPalette(argbPixels: IntArray, count: Int): List<Int>? {
+    require(count > 0)
     val score = DoubleArray(Buckets)
     val red = DoubleArray(Buckets)
     val green = DoubleArray(Buckets)
@@ -37,24 +39,35 @@ fun coverColors(argbPixels: IntArray): Pair<Int, Int>? {
     if (total == 0.0) return null
     fun mean(bucket: Int) = argb(red[bucket] / score[bucket], green[bucket] / score[bucket], blue[bucket] / score[bucket])
 
-    val hues = (0 until HueBuckets).filter { score[it] >= total * MinShare }.sortedByDescending { score[it] }.take(2)
-    return when (hues.size) {
-        2 -> mean(hues[0]) to mean(hues[1])
-        1 -> mean(hues[0]).let { it to it }
-        else -> mean(GreyBucket).let { it to it }
-    }
+    val found = (0 until HueBuckets).filter { score[it] >= total * MinShare }
+        .sortedByDescending { score[it] }
+        .take(count)
+        .map(::mean)
+        .ifEmpty { listOf(mean(GreyBucket)) }
+    return List(count) { found[it % found.size] }
 }
 
 /**
  * [color] for the background in the given theme: a little more saturated, and moved (keeping its
  * hue) into a brightness band where the theme's text stays readable on it, at 4.5:1 even for the
- * secondary text and anywhere along a gradient to the theme's surface. Dark theme: deep and dark,
+ * secondary text and wherever blobs of it overlap each other and the theme's surface. Dark theme: deep and dark,
  * for light text. Light theme: light, for dark text.
  */
 fun backdropTone(color: Int, darkTheme: Boolean): Int {
     val hsl = rgbToHsl(color)
     val band = if (darkTheme) DarkLuminance else LightLuminance
-    return fitLuminance(hsl.hue, min(1f, hsl.saturation * SaturationBoost), hsl.lightness, band)
+    // In the dark, full saturation turns neon (an electric blue rather than a deep navy).
+    val maxSaturation = if (darkTheme) DarkMaxSaturation else 1f
+    return fitLuminance(hsl.hue, min(maxSaturation, hsl.saturation * SaturationBoost), hsl.lightness, band)
+}
+
+/**
+ * Dark theme only: the colour under the blobs, a very dark tint of the cover's main [color]. The
+ * blobs fade into their own colour this way, not into a neutral grey (which looks muddy).
+ */
+fun darkBackdropBase(color: Int): Int {
+    val hsl = rgbToHsl(color)
+    return fitLuminance(hsl.hue, min(DarkMaxSaturation, hsl.saturation), hsl.lightness, DarkBaseLuminance)
 }
 
 /** WCAG relative luminance of an ARGB colour, 0 (black) to 1 (white). */
@@ -83,14 +96,17 @@ private const val MinShare = 0.03
 private const val SaturationBoost = 1.25f
 
 /**
- * Brightness bands, with margins for rounding and for the gradient's in-between colours. Dark
- * theme: light secondary text (luminance about 0.57) needs 0.08 or less for 4.5:1, so 0.07. Light
- * theme: dark secondary text (about 0.06) needs about 0.45 or more, but the gradient mixes colours
- * in sRGB, which comes out darker than either end, so 0.55. The band's top keeps some colour
- * rather than washing out to white.
+ * Brightness bands, with margins for rounding and for blended in-between colours. Dark theme:
+ * light secondary text (luminance about 0.57) needs 0.08 or less for 4.5:1, so 0.07; the bottom
+ * of the band keeps the blobs visible over the darker base. Light theme: dark secondary text
+ * (about 0.06) needs about 0.45 or more, but blending colours in sRGB comes out darker than either
+ * end, so 0.55. The band's top keeps some colour rather than washing out to white.
  */
-private val DarkLuminance = 0.02..0.07
+private val DarkLuminance = 0.04..0.07
 private val LightLuminance = 0.55..0.75
+private val DarkBaseLuminance = 0.012..0.02
+
+private const val DarkMaxSaturation = 0.7f
 
 /** Moves lightness (hue and saturation kept) until the luminance is inside [band]. */
 private fun fitLuminance(hue: Float, saturation: Float, lightness: Float, band: ClosedFloatingPointRange<Double>): Int {

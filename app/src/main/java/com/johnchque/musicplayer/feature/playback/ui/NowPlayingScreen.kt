@@ -168,7 +168,7 @@ fun NowPlayingScreen(
     // header) already is.
     val insets = if (insetBottom) WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom else WindowInsetsSides.Horizontal
     Box(modifier.fillMaxSize()) {
-        CoverGradientBackdrop(nowPlaying.artworkUri)
+        CoverBlobBackdrop(nowPlaying.artworkUri)
         NowPlayingContent(
             nowPlaying = nowPlaying,
             onCollapse = onCollapse,

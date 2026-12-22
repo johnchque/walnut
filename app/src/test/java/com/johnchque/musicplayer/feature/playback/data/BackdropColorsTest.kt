@@ -7,7 +7,7 @@ import org.junit.Test
 
 class BackdropColorsTest {
 
-    // Material 3 baseline colours: text on top of the background, and the surface the gradient fades to.
+    // Material 3 baseline colours: text on top of the background, and the surface under the blobs.
     private val lightText = 0xFF1D1B20.toInt()
     private val lightSecondaryText = 0xFF49454F.toInt()
     private val lightSurface = 0xFFFEF7FF.toInt()
@@ -22,22 +22,24 @@ class BackdropColorsTest {
         0xFFFFAF7B.toInt(), 0xFF2B5876.toInt(), 0xFFD76D77.toInt(), 0xFF101010.toInt(), 0xFFF0F0F0.toInt(),
     )
 
-    /** Mixes two colours channel by channel in sRGB, as Android draws a gradient between them. */
+    /** Mixes two colours channel by channel in sRGB, as Android blends them. */
     private fun mix(a: Int, b: Int, t: Double): Int {
         fun ch(c: Int, shift: Int) = (c shr shift) and 0xFF
         fun m(shift: Int) = (ch(a, shift) + (ch(b, shift) - ch(a, shift)) * t + 0.5).toInt()
         return (0xFF shl 24) or (m(16) shl 16) or (m(8) shl 8) or m(0)
     }
 
-    /** Every colour along the gradient: first colour, through the second, to the surface. */
-    private fun gradient(first: Int, second: Int, surface: Int): List<Int> =
-        (0..20).map { mix(first, second, it / 20.0) } + (0..20).map { mix(second, surface, it / 20.0) }
+    /** Paints [blob] over [under] at [alpha] in sRGB, as Android blends a translucent fill. */
+    private fun over(under: Int, blob: Int, alpha: Double) = mix(under, blob, alpha)
 
-    private fun assertReadable(dark: Boolean, text: Int, secondary: Int, surface: Int) {
+    private fun assertReadableUnderBlobs(dark: Boolean, text: Int, secondary: Int, surface: Int) {
+        val alphas = listOf(0.0, 0.1, 0.25, 0.4, 0.56, 0.75, 1.0)
         for (a in samples) for (b in samples) {
             val first = backdropTone(a, dark)
             val second = backdropTone(b, dark)
-            for (color in gradient(first, second, surface)) {
+            // Two overlapping blobs over the base, each at any strength of its soft edge.
+            for (alphaFirst in alphas) for (alphaSecond in alphas) {
+                val color = over(over(surface, first, alphaFirst), second, alphaSecond)
                 val worst = minOf(contrastRatio(color, text), contrastRatio(color, secondary))
                 assertTrue(
                     "dark=$dark ${Integer.toHexString(a)}/${Integer.toHexString(b)} at ${Integer.toHexString(color)}: $worst",
@@ -48,12 +50,33 @@ class BackdropColorsTest {
     }
 
     @Test
-    fun `dark theme keeps light text readable along the whole gradient`() =
-        assertReadable(dark = true, text = darkText, secondary = darkSecondaryText, surface = darkSurface)
+    fun `dark theme keeps light text readable where blobs overlap`() {
+        // Over the grey surface and over the deep tinted base the dark theme actually uses.
+        assertReadableUnderBlobs(dark = true, text = darkText, secondary = darkSecondaryText, surface = darkSurface)
+        for (main in samples) {
+            assertReadableUnderBlobs(dark = true, text = darkText, secondary = darkSecondaryText, surface = darkBackdropBase(main))
+        }
+    }
 
     @Test
-    fun `light theme keeps dark text readable along the whole gradient`() =
-        assertReadable(dark = false, text = lightText, secondary = lightSecondaryText, surface = lightSurface)
+    fun `light theme keeps dark text readable where blobs overlap`() =
+        assertReadableUnderBlobs(dark = false, text = lightText, secondary = lightSecondaryText, surface = lightSurface)
+
+    @Test
+    fun `the palette takes the strongest hues in order and repeats them when short`() {
+        // 50% red, 30% blue, 20% green: three hues for four slots.
+        val pixels = IntArray(100) { i ->
+            when {
+                i < 50 -> 0xFFE02020.toInt()
+                i < 80 -> 0xFF2040E0.toInt()
+                else -> 0xFF20C040.toInt()
+            }
+        }
+        assertEquals(
+            listOf(0xFFE02020.toInt(), 0xFF2040E0.toInt(), 0xFF20C040.toInt(), 0xFFE02020.toInt()),
+            coverPalette(pixels, count = 4),
+        )
+    }
 
     @Test
     fun `toning keeps the hue`() {
@@ -77,21 +100,21 @@ class BackdropColorsTest {
                 else -> 0xFF2040E0.toInt()
             }
         }
-        assertEquals(0xFFE02020.toInt() to 0xFF2040E0.toInt(), coverColors(pixels))
+        assertEquals(listOf(0xFFE02020.toInt(), 0xFF2040E0.toInt()), coverPalette(pixels, count = 2))
     }
 
     @Test
-    fun `one hue is used for both colours`() {
-        assertEquals(0xFFE02020.toInt() to 0xFFE02020.toInt(), coverColors(IntArray(64) { 0xFFE02020.toInt() }))
+    fun `one hue fills every slot`() {
+        assertEquals(List(4) { 0xFFE02020.toInt() }, coverPalette(IntArray(64) { 0xFFE02020.toInt() }, count = 4))
     }
 
     @Test
     fun `a grey cover gives its grey`() {
-        assertEquals(0xFF707070.toInt() to 0xFF707070.toInt(), coverColors(IntArray(64) { 0xFF707070.toInt() }))
+        assertEquals(List(4) { 0xFF707070.toInt() }, coverPalette(IntArray(64) { 0xFF707070.toInt() }, count = 4))
     }
 
     @Test
     fun `a transparent decode gives nothing`() {
-        assertNull(coverColors(IntArray(16) { 0 }))
+        assertNull(coverPalette(IntArray(16) { 0 }, count = 4))
     }
 }
